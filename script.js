@@ -7479,6 +7479,7 @@ function salvarDicionario() {
   let dicionarioMoedas = criarDicionarioMoedas(); 
   if (dicionarioCofrinhoMetas === undefined) { dicionarioCofrinhoMetas = {}; }
   let DicionarioCaixas = CriarDicionarioCaixas();
+  let dicionarioCheckListItens = criarDicionarioChecklist();
 
   const agora = new Date();
   const dia = String(agora.getDate()).padStart(2, '0');
@@ -7507,6 +7508,7 @@ function salvarDicionario() {
       dicionarioCofrinho: dicionarioCofrinho,
       dicionarioCofrinhoMetas: dicionarioCofrinhoMetas,
       listaCheckList: listaCheckList,
+      dicionarioCheckListItens: dicionarioCheckListItens,
       dicionarioAcoes: dicionarioAcoes,
       dicionarioProventosAcoes: dicionarioProventosAcoes,
       dicionarioGruposAcoes: dicionarioGruposAcoes,
@@ -7765,7 +7767,6 @@ async function carregarProgressoSalvoJSONBin() {
   } catch (erro) {
     console.error("Erro ao carregar progresso local:", erro);
   }
-  
 }
 
 async function carregarProgressoSalvo() {
@@ -10987,3 +10988,130 @@ function indicarErro() {
 
     mostrarAvisoJSONBin("Falha ao salvar no JSONBin. Tente novamente.");
 }
+
+
+
+
+
+function criarDicionarioChecklist() {
+    // Guarda os identificadores dos itens já concluídos
+    const identificadoresAtuais = new Set(listaCheckList || []);
+
+    dicionarioReceitas = atualizarDadosReceitas();
+    dicionarioCartoes = atualizarDadosCartoes();
+    dicionarioDiversos = atualizarDadosDiversos();
+    dicionarioCofrinho = criarDicionarioCofrinho();
+    dicionarioAcoes = criarDicionarioAcao();
+    dicionarioProventosAcoes = criarDicionarioProventosAcoes();
+    dicionarioMoedas = criarDicionarioMoedas();
+
+    const dataHoje = new Date();
+
+    let valoresMensais = calcularValoresMensais(
+        dicionarioReceitas,
+        dicionarioCartoes,
+        dicionarioDiversos,
+        dicionarioCofrinho,
+        dicionarioAcoes,
+        dicionarioProventosAcoes,
+        dicionarioMoedas,
+        dataHoje
+    );
+
+    valoresMensais = atualizarDicionarioBoletimCaixa(valoresMensais);
+
+    const meses = {};
+
+    // Formata o valor exatamente como aparece no identificador atual
+    function formatarValor(valor) {
+        return "R$ " + Number(valor || 0).toLocaleString("pt-BR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+    }
+
+    // Processa o mês atual e o próximo
+    for (let posicao = 1; posicao <= 2; posicao++) {
+
+        const referencia = new Date(
+            dataHoje.getFullYear(),
+            dataHoje.getMonth() + posicao - 1,
+            1
+        );
+
+        const ano = referencia.getFullYear();
+        const mes = referencia.getMonth();
+
+        const chaveMes =
+            `${ano}-${String(mes + 1).padStart(2, "0")}`;
+
+        const mesAno =
+            `${String(mes + 1).padStart(2, "0")}/${ano}`;
+
+        const ultimoDia = new Date(ano, mes + 1, 0).getDate();
+
+        const itensOriginais = valoresMensais[String(posicao)] || {};
+
+        const contadorDuplicados = {};
+
+        meses[chaveMes] = [];
+
+        for (const [chave, item] of Object.entries(itensOriginais)) {
+
+            const diaOriginal = Number(item.dia);
+            const valor = Number(item.valor || 0);
+            const descricao = String(item.descricao || "");
+
+            if (
+                !Number.isInteger(diaOriginal) ||
+                diaOriginal < 1
+            ) {
+                console.warn("Item com dia inválido:", item);
+                continue;
+            }
+
+            // Ajusta o dia para o último dia existente no mês
+            const diaEfetivo = Math.min(diaOriginal, ultimoDia);
+
+            const valorFormatado = formatarValor(valor);
+
+            // Identifica duplicados usando o dia original
+            const chaveDuplicidade =
+                `${descricao}||${valorFormatado}||${diaOriginal}||${mesAno}`;
+
+            contadorDuplicados[chaveDuplicidade] =
+                (contadorDuplicados[chaveDuplicidade] || 0) + 1;
+
+            const numero = contadorDuplicados[chaveDuplicidade];
+
+            // Mantém o identificador original para reconhecer marcações antigas
+            const identificador =
+                `Descricao:${descricao}` +
+                `||Valor:${valorFormatado}` +
+                `||Data:${diaOriginal}` +
+                `||MesAno:${mesAno}` +
+                `||Numero:${numero}`;
+
+            // Data efetiva, já corrigida, para o Android
+            const dataISO =
+                `${ano}-${String(mes + 1).padStart(2, "0")}-${String(diaEfetivo).padStart(2, "0")}`;
+
+            meses[chaveMes].push({
+                id: identificador,
+                descricao: descricao,
+                valor: valor,
+                data: dataISO,
+                concluido: identificadoresAtuais.has(identificador)
+            });
+        }
+    }
+
+    const resultado = {
+        versao: 1,
+        atualizadoEm: new Date().toISOString(),
+        meses: meses
+    };
+
+    return resultado;
+}
+
