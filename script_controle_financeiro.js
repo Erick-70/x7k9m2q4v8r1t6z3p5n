@@ -73,6 +73,14 @@ botoesAbas.forEach(botao => {
             case "calendario-historico":
                 inicializarCalendarioFinanceiro();
                 break;
+
+            case "categorias":
+                renderizarCategorias();
+                break;
+
+            case "analiseCategorias":
+                inicializarAnaliseCategorias();
+                break;
         }
     });
 });
@@ -85,10 +93,15 @@ document.getElementById("Orcamento-Pessoal").addEventListener("click", () => {
 
 
 
+
 async function carregarDoJsbin() {
 
     // Preserva os dados atuais caso todas as tentativas falhem
     const movimentacoesAntes = movimentacoes;
+
+    const categoriasAntes = JSON.parse(
+        localStorage.getItem("dicionarioCategorias") || "{}"
+    );
 
     const status = document.getElementById("statusMovimentacoes");
 
@@ -100,7 +113,7 @@ async function carregarDoJsbin() {
             {
                 method: "GET",
                 headers: {
-                    "X-Master-Key": "$2a$10$R5vvSGzscaFNnn8f5KeA4.G1UwBcAw83JNCsaHJ/CMGCMgIVP2Oxe"
+                    "X-Master-Key": ""
                 }
             }
         );
@@ -111,22 +124,63 @@ async function carregarDoJsbin() {
 
         const resultado = await response.json();
 
-        if (!Array.isArray(resultado.record)) {
+        let dadosMovimentacoes;
+        let dadosCategorias;
+
+        // Compatibilidade com o formato antigo
+        if (Array.isArray(resultado.record)) {
+
+            dadosMovimentacoes = resultado.record;
+            dadosCategorias = categoriasAntes;
+
+        }
+        // Novo formato
+        else if (
+            resultado.record &&
+            Array.isArray(resultado.record.movimentacoes)
+        ) {
+
+            dadosMovimentacoes = resultado.record.movimentacoes;
+
+            dadosCategorias =
+                resultado.record.dicionarioCategorias || {};
+
+            if (
+                typeof dadosCategorias !== "object" ||
+                Array.isArray(dadosCategorias)
+            ) {
+                throw new Error("Dicionário de categorias inválido.");
+            }
+
+        }
+        else {
+
             throw new Error("Dados inválidos no JSONBin.");
+
         }
 
         // Atualiza os dados em memória
-        movimentacoes = resultado.record;
+        movimentacoes = dadosMovimentacoes;
 
-        // Atualiza a cópia local
+        dicionarioCategorias = dadosCategorias;
+
+        // Atualiza as cópias locais
         localStorage.setItem(
             CHAVE_MOVIMENTACOES,
             JSON.stringify(movimentacoes)
         );
 
         localStorage.setItem(
+            "dicionarioCategorias",
+            JSON.stringify(dicionarioCategorias)
+        );
+
+        localStorage.setItem(
             CHAVE_ULTIMO_SALVO,
-            JSON.stringify(movimentacoes)
+            JSON.stringify({
+                movimentacoes: movimentacoes,
+                dicionarioCategorias: dicionarioCategorias
+            })
         );
 
         // Remove a indicação de alterações pendentes
@@ -157,6 +211,10 @@ async function carregarDoJsbin() {
 
             movimentacoes = dadosLocais;
 
+            dicionarioCategorias = JSON.parse(
+                localStorage.getItem("dicionarioCategorias") || "{}"
+            );
+
             console.log("Dados recuperados do LocalStorage.");
 
             if (status) {
@@ -168,6 +226,8 @@ async function carregarDoJsbin() {
 
             // 3. Se tudo falhar, mantém os dados anteriores
             movimentacoes = movimentacoesAntes;
+
+            dicionarioCategorias = categoriasAntes;
 
             console.error("Falha ao recuperar dados locais:", erroLocal);
 
@@ -189,6 +249,7 @@ async function carregarDoJsbin() {
 
     return true;
 }
+
 
 
 /* ==========================================
@@ -213,6 +274,7 @@ let movimentacoes = [];
    ARMAZENAMENTO
 ========================================== */
 
+
 async function carregarMovimentacoes() {
 
     const pendencia = localStorage.getItem(CHAVE_PENDENCIA);
@@ -225,8 +287,13 @@ async function carregarMovimentacoes() {
                 localStorage.getItem(CHAVE_MOVIMENTACOES)
             ) || [];
 
+            dicionarioCategorias = JSON.parse(
+                localStorage.getItem("dicionarioCategorias") || "{}"
+            );
+
         } catch {
             movimentacoes = [];
+            dicionarioCategorias = {};
         }
 
         indicarAlteracao();
@@ -254,17 +321,56 @@ async function carregarMovimentacoes() {
 
             const resultado = await response.json();
 
-            movimentacoes = resultado.record || [];
+            // Compatibilidade com o formato antigo e o novo
+            if (Array.isArray(resultado.record)) {
 
-            // Atualiza a cópia local com os dados remotos
+                movimentacoes = resultado.record;
+
+                // Preserva as categorias que já existem localmente
+                dicionarioCategorias = JSON.parse(
+                    localStorage.getItem("dicionarioCategorias") || "{}"
+                );
+
+            } else if (
+                resultado.record &&
+                Array.isArray(resultado.record.movimentacoes)
+            ) {
+
+                movimentacoes = resultado.record.movimentacoes;
+
+                dicionarioCategorias =
+                    resultado.record.dicionarioCategorias || {};
+
+                if (
+                    typeof dicionarioCategorias !== "object" ||
+                    Array.isArray(dicionarioCategorias)
+                ) {
+                    throw new Error("Dicionário de categorias inválido.");
+                }
+
+            } else {
+
+                throw new Error("Dados inválidos no JSONBin.");
+
+            }
+
+            // Atualiza as cópias locais
             localStorage.setItem(
                 CHAVE_MOVIMENTACOES,
                 JSON.stringify(movimentacoes)
             );
 
             localStorage.setItem(
+                "dicionarioCategorias",
+                JSON.stringify(dicionarioCategorias)
+            );
+
+            localStorage.setItem(
                 CHAVE_ULTIMO_SALVO,
-                JSON.stringify(movimentacoes)
+                JSON.stringify({
+                    movimentacoes: movimentacoes,
+                    dicionarioCategorias: dicionarioCategorias
+                })
             );
 
             indicarSalvo();
@@ -277,11 +383,20 @@ async function carregarMovimentacoes() {
 
             // Em caso de falha, utiliza a última cópia local disponível
             try {
+
                 movimentacoes = JSON.parse(
                     localStorage.getItem(CHAVE_MOVIMENTACOES)
                 ) || [];
+
+                dicionarioCategorias = JSON.parse(
+                    localStorage.getItem("dicionarioCategorias") || "{}"
+                );
+
             } catch {
+
                 movimentacoes = [];
+                dicionarioCategorias = {};
+
             }
 
             document.getElementById("statusMovimentacoes").textContent =
@@ -294,9 +409,11 @@ async function carregarMovimentacoes() {
     renderizarMovimentacoes();
 
     dadosFinanceiros = gerarDicionarioFinanceiro();
+
     inicializarDashboard();
 
 }
+
 
 function salvarMovimentacoes() {
 
@@ -344,6 +461,7 @@ async function salvarNoJSONBin(dados) {
     const pendenciaAtual = localStorage.getItem(CHAVE_PENDENCIA);
 
     try {
+
         const response = await fetch(JSONBIN_URL, {
             method: "PUT",
             headers: {
@@ -357,10 +475,10 @@ async function salvarNoJSONBin(dados) {
             throw new Error(`Erro HTTP: ${response.status}`);
         }
 
-        // Só remove a pendência se nenhuma alteração nova ocorreu
         if (
             localStorage.getItem(CHAVE_PENDENCIA) === pendenciaAtual
         ) {
+
             localStorage.removeItem(CHAVE_PENDENCIA);
 
             localStorage.setItem(
@@ -370,7 +488,12 @@ async function salvarNoJSONBin(dados) {
 
             localStorage.setItem(
                 CHAVE_MOVIMENTACOES,
-                JSON.stringify(dados)
+                JSON.stringify(dados.movimentacoes)
+            );
+
+            localStorage.setItem(
+                "dicionarioCategorias",
+                JSON.stringify(dados.dicionarioCategorias)
             );
 
             indicarSalvo();
@@ -392,9 +515,18 @@ async function salvarNoJSONBin(dados) {
 
 async function salvarDados() {
 
-    const dados = JSON.parse(
-        localStorage.getItem(CHAVE_MOVIMENTACOES)
-    ) || [];
+    const movimentacoes = JSON.parse(
+        localStorage.getItem(CHAVE_MOVIMENTACOES) || "[]"
+    );
+
+    const categorias = JSON.parse(
+        localStorage.getItem("dicionarioCategorias") || "{}"
+    );
+
+    const dados = {
+        movimentacoes: movimentacoes,
+        dicionarioCategorias: categorias
+    };
 
     return await salvarNoJSONBin(dados);
 }
@@ -9745,3 +9877,2779 @@ document.addEventListener("keydown", function(event) {
 
 
 inicializarFiltrosCalendario();
+
+
+
+
+// =====================================
+// DICIONÁRIO DE CATEGORIAS
+// =====================================
+
+let dicionarioCategorias = {};
+
+try {
+    dicionarioCategorias = JSON.parse(
+        localStorage.getItem("dicionarioCategorias") || "{}"
+    );
+} catch (erro) {
+    console.error("Erro ao carregar categorias:", erro);
+    dicionarioCategorias = {};
+}
+
+function salvarCategorias() {
+    localStorage.setItem(
+        "dicionarioCategorias",
+        JSON.stringify(dicionarioCategorias)
+    );
+}
+
+
+// ======================================================
+// CONFIGURAÇÃO E FUNÇÕES AUXILIARES
+// ======================================================
+
+let dadosImportacaoCategorias = [];
+
+function normalizarTextoExcel(texto) {
+    return String(texto ?? "")
+        .trim()
+        .toLocaleLowerCase("pt-BR")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+}
+
+
+// Obtém todas as descrições únicas das movimentações
+function obterDescricoesParaExcel() {
+
+    const descricoes = new Map();
+
+    obterDescricoesUnicas().forEach(item => {
+
+        descricoes.set(item.chave, {
+            descricao: item.descricao,
+            tipos: item.tipos
+        });
+
+    });
+
+    return descricoes;
+}
+
+
+// ======================================================
+// EXPORTAR EXCEL
+// ======================================================
+
+
+async function carregarExcelJS() {
+
+    if (window.ExcelJS) {
+        return window.ExcelJS;
+    }
+
+    return new Promise((resolve, reject) => {
+
+        const script = document.createElement("script");
+
+        script.src =
+            "https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js";
+
+        script.onload = () => resolve(window.ExcelJS);
+
+        script.onerror = () => reject(
+            new Error("Não foi possível carregar o ExcelJS.")
+        );
+
+        document.head.appendChild(script);
+
+    });
+
+}
+
+async function exportarCategoriasExcel() {
+
+    try {
+
+        const ExcelJS = await carregarExcelJS();
+
+        if (!ExcelJS) {
+            throw new Error("ExcelJS não foi carregado.");
+        }
+
+        const descricoes = obterDescricoesUnicas();
+
+        const workbook = new ExcelJS.Workbook();
+
+        workbook.creator = "Sistema Financeiro";
+        workbook.subject = "Classificação de movimentações";
+        workbook.created = new Date();
+
+        // =====================================
+        // ABA PRINCIPAL
+        // =====================================
+
+        const ws = workbook.addWorksheet("Classificações");
+
+        ws.columns = [
+            { header: "Descrição", key: "descricao", width: 42 },
+            { header: "Tipo", key: "tipo", width: 25 },
+            { header: "Categoria", key: "categoria", width: 32 },
+            { header: "Subcategoria", key: "subcategoria", width: 32 },
+            { header: "Auxiliar", key: "auxiliar", width: 15 }
+        ];
+
+        // =====================================
+        // ABA AUXILIAR
+        // =====================================
+
+        const listas = workbook.addWorksheet("Listas");
+
+        const categorias = Object.entries(estruturaCategorias);
+
+        listas.getCell("A1").value = "Categoria";
+        listas.getCell("B1").value = "Nome da lista";
+
+        const fimCategorias = categorias.length + 1;
+
+        // Lista de categorias e seus nomes internos.
+        categorias.forEach(([categoria, subcategorias], index) => {
+
+            const linha = index + 2;
+            const nomeLista = `CAT_${index + 1}`;
+            const coluna = 4 + index;
+
+            listas.getCell(`A${linha}`).value = categoria;
+            listas.getCell(`B${linha}`).value = nomeLista;
+
+            listas.getCell(1, coluna).value = categoria;
+
+            subcategorias.forEach((subcategoria, subIndex) => {
+
+                listas.getCell(subIndex + 2, coluna).value =
+                    subcategoria;
+
+            });
+
+            const letraColuna = listas.getColumn(coluna).letter;
+            const ultimaLinha = subcategorias.length + 1;
+
+            workbook.definedNames.add(
+                `'Listas'!$${letraColuna}$2:$${letraColuna}$${ultimaLinha}`,
+                nomeLista
+            );
+
+        });
+
+        // Nome da lista geral de categorias.
+        workbook.definedNames.add(
+            `'Listas'!$A$2:$A$${fimCategorias}`,
+            "CATEGORIAS_DISPONIVEIS"
+        );
+
+        listas.state = "veryHidden";
+
+        // =====================================
+        // CABEÇALHO
+        // =====================================
+
+        const cabecalho = ws.getRow(1);
+
+        cabecalho.height = 28;
+
+        cabecalho.eachCell(cell => {
+
+            cell.font = {
+                bold: true,
+                color: { argb: "FFFFFFFF" },
+                size: 11
+            };
+
+            cell.fill = {
+                type: "pattern",
+                pattern: "solid",
+                fgColor: { argb: "FF263445" }
+            };
+
+            cell.alignment = {
+                vertical: "middle",
+                horizontal: "center"
+            };
+
+            cell.border = {
+                bottom: {
+                    style: "medium",
+                    color: { argb: "FF64748B" }
+                }
+            };
+
+        });
+
+        // =====================================
+        // MOVIMENTAÇÕES
+        // =====================================
+
+        descricoes.forEach(item => {
+
+            const automatica = obterCategoriaAutomatica(item);
+
+            const dados = automatica ||
+                dicionarioCategorias[item.chave] || {};
+
+            const categoria = dados.categoria || "";
+            const subcategoria = dados.subcategoria || "";
+
+            const subcategoriasValidas =
+                estruturaCategorias[categoria] || [];
+
+            const classificacaoValida = automatica ||
+                (
+                    categoria &&
+                    subcategoriasValidas.includes(subcategoria)
+                );
+
+            const linha = ws.addRow({
+                descricao: item.descricao,
+                tipo: item.tipos.join(", "),
+                categoria: classificacaoValida ? categoria : "",
+                subcategoria: classificacaoValida ? subcategoria : "",
+                auxiliar: ""
+            });
+
+            const numeroLinha = linha.number;
+
+            // =====================================
+            // COR DAS LINHAS
+            // =====================================
+
+            let cor;
+
+            if (automatica) {
+
+                cor = "FFE5E7EB";
+
+            } else if (classificacaoValida) {
+
+                cor = "FFE2F0D9";
+
+            } else {
+
+                cor = "FFFFF2CC";
+
+            }
+
+            linha.eachCell(cell => {
+
+                cell.fill = {
+                    type: "pattern",
+                    pattern: "solid",
+                    fgColor: { argb: cor }
+                };
+
+                cell.alignment = {
+                    vertical: "middle"
+                };
+
+                cell.border = {
+                    bottom: {
+                        style: "thin",
+                        color: { argb: "FFE2E8F0" }
+                    }
+                };
+
+            });
+
+            // =====================================
+            // LISTA SUSPENSA DE CATEGORIAS
+            // =====================================
+
+            if (!automatica) {
+
+                ws.getCell(`C${numeroLinha}`).dataValidation = {
+                    type: "list",
+                    allowBlank: true,
+                    formulae: ["=CATEGORIAS_DISPONIVEIS"],
+                    showErrorMessage: true,
+                    errorTitle: "Categoria inválida",
+                    error: "Selecione uma categoria disponível."
+                };
+
+                // Fórmula que identifica a lista de subcategorias
+                // correspondente à categoria escolhida.
+
+                ws.getCell(`E${numeroLinha}`).value = {
+                    formula:
+                        `IFERROR(VLOOKUP(C${numeroLinha},'Listas'!$A$2:$B$${fimCategorias},2,FALSE),"")`
+                };
+
+                // Lista suspensa dependente da categoria.
+
+                ws.getCell(`D${numeroLinha}`).dataValidation = {
+                    type: "list",
+                    allowBlank: true,
+                    formulae: [`=INDIRECT($E${numeroLinha})`],
+                    showErrorMessage: true,
+                    errorTitle: "Subcategoria inválida",
+                    error: "Escolha uma subcategoria da categoria selecionada."
+                };
+
+                // Libera apenas categoria e subcategoria.
+                ws.getCell(`C${numeroLinha}`).protection = {
+                    locked: false
+                };
+
+                ws.getCell(`D${numeroLinha}`).protection = {
+                    locked: false
+                };
+
+            } else {
+
+                // Cartões ficam bloqueados para edição.
+                ws.getCell(`C${numeroLinha}`).protection = {
+                    locked: true
+                };
+
+                ws.getCell(`D${numeroLinha}`).protection = {
+                    locked: true
+                };
+
+            }
+
+            // Descrição, tipo e coluna auxiliar permanecem bloqueados.
+            ["A", "B", "E"].forEach(coluna => {
+
+                ws.getCell(`${coluna}${numeroLinha}`).protection = {
+                    locked: true
+                };
+
+            });
+
+        });
+
+        // =====================================
+        // FILTROS E CONGELAMENTO
+        // =====================================
+
+        const ultimaLinha = ws.rowCount;
+
+        ws.autoFilter = {
+            from: "A1",
+            to: `D${ultimaLinha}`
+        };
+
+        ws.views = [{
+            state: "frozen",
+            xSplit: 2,
+            ySplit: 1,
+            topLeftCell: "C2",
+            activeCell: "C2"
+        }];
+
+        // Esconde a coluna auxiliar.
+        ws.getColumn(5).hidden = true;
+
+        // =====================================
+        // PROTEGER PLANILHA
+        // =====================================
+
+        await ws.protect("", {
+            autoFilter: true,
+            sort: true,
+            selectLockedCells: true,
+            selectUnlockedCells: true
+        });
+
+        // =====================================
+        // GERAR ARQUIVO
+        // =====================================
+
+        const buffer = await workbook.xlsx.writeBuffer();
+
+        const blob = new Blob(
+            [buffer],
+            {
+                type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            }
+        );
+
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "Classificacao_Movimentacoes.xlsx";
+
+        document.body.appendChild(link);
+
+        link.click();
+
+        link.remove();
+
+        URL.revokeObjectURL(url);
+
+    } catch (erro) {
+
+        console.error("Erro ao exportar Excel:", erro);
+
+        alert(
+            "Não foi possível gerar a planilha.\n\n" +
+            erro.message
+        );
+
+    }
+
+}
+
+
+// ======================================================
+// MOSTRAR CATEGORIAS DISPONÍVEIS NA IMPORTAÇÃO
+// ======================================================
+
+function renderizarListaCategoriasExcel() {
+
+    const container = document.getElementById(
+        "listaCategoriasExcel"
+    );
+
+    container.innerHTML = "";
+
+    Object.entries(estruturaCategorias).forEach(
+        ([categoria, subcategorias]) => {
+
+            const item = document.createElement("div");
+            item.className = "categoria-excel-item";
+
+            const titulo = document.createElement("strong");
+            titulo.textContent = categoria;
+
+            const lista = document.createElement("span");
+            lista.textContent = subcategorias.join(" · ");
+
+            item.appendChild(titulo);
+            item.appendChild(lista);
+
+            container.appendChild(item);
+
+        }
+    );
+
+}
+
+
+// ======================================================
+// VALIDAR UMA LINHA DA PLANILHA
+// ======================================================
+
+function validarLinhaImportacao(linha, descricoesExistentes) {
+
+    const descricao = String(linha["Descrição"] ?? "").trim();
+    const tipo = String(linha["Tipo"] ?? "").trim();
+    const categoria = String(linha["Categoria"] ?? "").trim();
+    const subcategoria = String(linha["Subcategoria"] ?? "").trim();
+
+    if (!descricao) {
+        return { valida: false, motivo: "Descrição vazia" };
+    }
+
+    const chave = normalizarDescricao(descricao);
+
+    if (!descricoesExistentes.has(chave)) {
+        return { valida: false, motivo: "Descrição não encontrada" };
+    }
+
+    const dadosDescricao = descricoesExistentes.get(chave);
+    const tipoAtual = dadosDescricao.tipos.join(", ");
+
+    if (
+        normalizarTextoExcel(tipo) !==
+        normalizarTextoExcel(tipoAtual)
+    ) {
+        return { valida: false, motivo: "Tipo diferente do cadastro atual" };
+    }
+
+    // Verifica se a descrição é um cartão automático.
+    const item = {
+        tipos: dadosDescricao.tipos
+    };
+
+    const automatica = obterCategoriaAutomatica(item);
+
+    if (automatica) {
+
+        const classificacaoCorreta =
+            normalizarTextoExcel(categoria) ===
+                normalizarTextoExcel(automatica.categoria) &&
+            normalizarTextoExcel(subcategoria) ===
+                normalizarTextoExcel(automatica.subcategoria);
+
+        if (!classificacaoCorreta) {
+            return {
+                valida: false,
+                motivo: "Classificação automática de cartão não pode ser alterada"
+            };
+        }
+
+        return {
+            valida: true,
+            chave,
+            descricao: dadosDescricao.descricao,
+            tipo: tipoAtual,
+            categoria: automatica.categoria,
+            subcategoria: automatica.subcategoria,
+            automatica: true
+        };
+    }
+
+    if (!categoria) {
+        return { valida: false, motivo: "Categoria vazia" };
+    }
+
+    const categoriaEncontrada = Object.keys(
+        estruturaCategorias
+    ).find(cat =>
+        normalizarTextoExcel(cat) ===
+        normalizarTextoExcel(categoria)
+    );
+
+    if (!categoriaEncontrada) {
+        return { valida: false, motivo: "Categoria inexistente" };
+    }
+
+    if (!subcategoria) {
+        return { valida: false, motivo: "Subcategoria vazia" };
+    }
+
+    const subcategoriaEncontrada =
+        estruturaCategorias[categoriaEncontrada].find(sub =>
+            normalizarTextoExcel(sub) ===
+            normalizarTextoExcel(subcategoria)
+        );
+
+    if (!subcategoriaEncontrada) {
+        return { valida: false, motivo: "Subcategoria inválida" };
+    }
+
+    return {
+        valida: true,
+        chave,
+        descricao: dadosDescricao.descricao,
+        tipo: tipoAtual,
+        categoria: categoriaEncontrada,
+        subcategoria: subcategoriaEncontrada,
+        automatica: false
+    };
+
+}
+
+
+// ======================================================
+// SELECIONAR PLANILHA
+// ======================================================
+
+function selecionarArquivoCategorias() {
+
+    document.getElementById("arquivoCategorias").click();
+
+}
+
+
+// ======================================================
+// LER PLANILHA E PREPARAR PRÉ-VISUALIZAÇÃO
+// ======================================================
+
+
+async function lerPlanilhaCategorias(arquivo) {
+
+    if (typeof XLSX === "undefined") {
+        alert("A biblioteca Excel não foi carregada.");
+        return;
+    }
+
+    try {
+
+        const dadosArquivo = await arquivo.arrayBuffer();
+
+        const workbook = XLSX.read(dadosArquivo, {
+            type: "array"
+        });
+
+        // Procura uma aba que contenha os quatro cabeçalhos necessários
+        const cabecalhosNecessarios = [
+            "descricao",
+            "tipo",
+            "categoria",
+            "subcategoria"
+        ];
+
+        let nomeAba = null;
+        let planilha = null;
+
+        for (const nome of workbook.SheetNames) {
+
+            const abaAtual = workbook.Sheets[nome];
+
+            const primeiraLinha = XLSX.utils.sheet_to_json(
+                abaAtual,
+                {
+                    header: 1,
+                    defval: "",
+                    raw: false
+                }
+            )[0] || [];
+
+            const cabecalhos = primeiraLinha.map(item =>
+                normalizarTextoExcel(item)
+            );
+
+            const possuiColunas = cabecalhosNecessarios.every(
+                coluna => cabecalhos.includes(coluna)
+            );
+
+            if (possuiColunas) {
+                nomeAba = nome;
+                planilha = abaAtual;
+                break;
+            }
+        }
+
+        if (!planilha) {
+            alert(
+                "Nenhuma aba da planilha possui os quatro cabeçalhos necessários:\n\n" +
+                "Descrição, Tipo, Categoria e Subcategoria."
+            );
+            return;
+        }
+
+        // Lê os dados da aba identificada
+        const linhas = XLSX.utils.sheet_to_json(planilha, {
+            defval: "",
+            raw: false
+        });
+
+        if (!linhas.length) {
+            alert("A planilha não possui movimentações.");
+            return;
+        }
+
+        // Localiza os nomes reais das colunas, ignorando diferenças
+        // de maiúsculas, minúsculas e acentuação
+        const colunasOriginais = Object.keys(linhas[0]);
+
+        const encontrarColuna = nome =>
+            colunasOriginais.find(coluna =>
+                normalizarTextoExcel(coluna) ===
+                normalizarTextoExcel(nome)
+            );
+
+        const colunaDescricao = encontrarColuna("Descrição");
+        const colunaTipo = encontrarColuna("Tipo");
+        const colunaCategoria = encontrarColuna("Categoria");
+        const colunaSubcategoria = encontrarColuna("Subcategoria");
+
+        if (
+            !colunaDescricao ||
+            !colunaTipo ||
+            !colunaCategoria ||
+            !colunaSubcategoria
+        ) {
+            alert(
+                "A planilha precisa conter as colunas: " +
+                "Descrição, Tipo, Categoria e Subcategoria."
+            );
+            return;
+        }
+
+        const descricoesExistentes = obterDescricoesParaExcel();
+
+        dadosImportacaoCategorias = linhas
+            .filter(linha =>
+                String(linha[colunaDescricao] ?? "").trim() ||
+                String(linha[colunaCategoria] ?? "").trim() ||
+                String(linha[colunaSubcategoria] ?? "").trim()
+            )
+            .map(linha => {
+
+                const linhaNormalizada = {
+                    "Descrição": String(
+                        linha[colunaDescricao] ?? ""
+                    ).trim(),
+
+                    "Tipo": String(
+                        linha[colunaTipo] ?? ""
+                    ).trim(),
+
+                    "Categoria": String(
+                        linha[colunaCategoria] ?? ""
+                    ).trim(),
+
+                    "Subcategoria": String(
+                        linha[colunaSubcategoria] ?? ""
+                    ).trim()
+                };
+
+                const validacao = validarLinhaImportacao(
+                    linhaNormalizada,
+                    descricoesExistentes
+                );
+
+                return {
+                    descricao: linhaNormalizada["Descrição"],
+                    tipo: linhaNormalizada["Tipo"],
+                    categoria: linhaNormalizada["Categoria"],
+                    subcategoria: linhaNormalizada["Subcategoria"],
+                    validacao
+                };
+
+            });
+
+        if (!dadosImportacaoCategorias.length) {
+            alert("Não foram encontradas linhas para importar.");
+            return;
+        }
+
+        // Mostra a área de importação
+        document.getElementById(
+            "areaImportacaoCategorias"
+        ).hidden = false;
+
+        document.getElementById(
+            "nomeArquivoCategorias"
+        ).textContent = arquivo.name;
+
+        renderizarListaCategoriasExcel();
+
+        renderizarPreviaImportacaoCategorias();
+
+    } catch (erro) {
+
+        console.error("Erro ao ler Excel:", erro);
+
+        alert("Não foi possível ler essa planilha.");
+
+    }
+
+}
+
+
+// ======================================================
+// RENDERIZAR PRÉ-VISUALIZAÇÃO
+// ======================================================
+
+function renderizarPreviaImportacaoCategorias() {
+
+    const corpo = document.getElementById(
+        "corpoPreviaImportacao"
+    );
+
+    corpo.innerHTML = "";
+
+    let validas = 0;
+    let ignoradas = 0;
+
+    dadosImportacaoCategorias.forEach(item => {
+
+        const validacao = item.validacao;
+
+        const linha = document.createElement("tr");
+
+        const tdDescricao = document.createElement("td");
+        tdDescricao.textContent = item.descricao;
+
+        const tdCategoria = document.createElement("td");
+        tdCategoria.textContent = item.categoria || "—";
+
+        const tdSubcategoria = document.createElement("td");
+        tdSubcategoria.textContent = item.subcategoria || "—";
+
+        const tdStatus = document.createElement("td");
+
+        if (validacao.valida) {
+
+            validas++;
+
+            tdStatus.textContent = validacao.automatica
+                ? "Automática"
+                : "Válida";
+
+            tdStatus.className = validacao.automatica
+                ? "status-automatico"
+                : "status-classificado";
+
+        } else {
+
+            ignoradas++;
+
+            tdStatus.textContent = validacao.motivo || "Inválida";
+            tdStatus.className = "status-pendente";
+
+        }
+
+        linha.append(
+            tdDescricao,
+            tdCategoria,
+            tdSubcategoria,
+            tdStatus
+        );
+
+        corpo.appendChild(linha);
+
+    });
+
+    document.getElementById(
+        "totalLinhasImportacao"
+    ).textContent = dadosImportacaoCategorias.length;
+
+    document.getElementById(
+        "totalValidasImportacao"
+    ).textContent = validas;
+
+    document.getElementById(
+        "totalIgnoradasImportacao"
+    ).textContent = ignoradas;
+
+    document.getElementById(
+        "confirmarImportacao"
+    ).disabled = validas === 0;
+
+    document.getElementById(
+        "mensagemImportacao"
+    ).textContent =
+        validas > 0
+            ? "Confira as classificações antes de confirmar."
+            : "Nenhuma classificação válida foi encontrada.";
+
+}
+
+
+// ======================================================
+// CONFIRMAR IMPORTAÇÃO
+// ======================================================
+
+function confirmarImportacaoCategorias() {
+
+    const descricoesExistentes =
+        obterDescricoesParaExcel();
+
+    let atualizadas = 0;
+    let automaticas = 0;
+    let ignoradas = 0;
+
+    dadosImportacaoCategorias.forEach(item => {
+
+        // Ignora linhas inválidas.
+        if (!item.validacao.valida) {
+            ignoradas++;
+            return;
+        }
+
+        // Valida novamente antes de salvar.
+        const validacaoAtualizada = validarLinhaImportacao(
+            {
+                "Descrição": item.descricao,
+                "Tipo": item.tipo,
+                "Categoria": item.categoria,
+                "Subcategoria": item.subcategoria
+            },
+            descricoesExistentes
+        );
+
+        if (!validacaoAtualizada.valida) {
+            ignoradas++;
+            return;
+        }
+
+        // Cartões continuam classificados automaticamente.
+        if (validacaoAtualizada.automatica) {
+            automaticas++;
+            return;
+        }
+
+        // Atualiza o dicionário.
+        dicionarioCategorias[validacaoAtualizada.chave] = {
+            descricao: validacaoAtualizada.descricao,
+            tipo: validacaoAtualizada.tipo,
+            categoria: validacaoAtualizada.categoria,
+            subcategoria: validacaoAtualizada.subcategoria
+        };
+
+        atualizadas++;
+
+    });
+
+    // Salva as classificações.
+    salvarCategorias();
+
+    // Fecha a área de importação.
+    document.getElementById(
+        "areaImportacaoCategorias"
+    ).hidden = true;
+
+    document.getElementById(
+        "arquivoCategorias"
+    ).value = "";
+
+    dadosImportacaoCategorias = [];
+
+    // Atualiza a tabela principal.
+    renderizarCategorias();
+
+    alert(
+        "Importação concluída!\n\n" +
+        "Classificações atualizadas: " + atualizadas + "\n" +
+        "Cartões automáticos preservados: " + automaticas + "\n" +
+        "Linhas ignoradas: " + ignoradas
+    );
+
+}
+
+
+// ======================================================
+// CANCELAR IMPORTAÇÃO
+// ======================================================
+
+function cancelarImportacaoCategorias() {
+
+    dadosImportacaoCategorias = [];
+
+    document.getElementById(
+        "areaImportacaoCategorias"
+    ).hidden = true;
+
+    document.getElementById(
+        "arquivoCategorias"
+    ).value = "";
+
+}
+
+
+// ======================================================
+// EVENTOS DOS BOTÕES
+// ======================================================
+
+document.getElementById(
+    "exportarCategorias"
+).addEventListener("click", exportarCategoriasExcel);
+
+
+document.getElementById(
+    "selecionarImportacao"
+).addEventListener("click", selecionarArquivoCategorias);
+
+
+document.getElementById(
+    "arquivoCategorias"
+).addEventListener("change", function () {
+
+    const arquivo = this.files[0];
+
+    if (arquivo) {
+        lerPlanilhaCategorias(arquivo);
+    }
+
+});
+
+
+document.getElementById(
+    "confirmarImportacao"
+).addEventListener("click", confirmarImportacaoCategorias);
+
+
+document.getElementById(
+    "cancelarImportacao"
+).addEventListener("click", cancelarImportacaoCategorias);
+
+
+// =====================================
+// CATEGORIAS E SUBCATEGORIAS
+// =====================================
+
+const estruturaCategorias = {
+
+    "Alimentação": [
+        "Supermercado",
+        "Açougue",
+        "Padaria",
+        "Restaurantes e lanches",
+        "Delivery",
+        "Bebidas",
+        "Doces e sobremesas",
+        "Conveniência",
+        "Outros"
+    ],
+
+    "Moradia e contas": [
+        "Aluguel",
+        "Energia elétrica",
+        "Água",
+        "Internet",
+        "Gás",
+        "Produtos de limpeza",
+        "Manutenção residencial",
+        "Móveis e decoração",
+        "Eletrodomésticos",
+        "Outros"
+    ],
+
+    "Transporte e veículo": [
+        "Combustível",
+        "Aplicativos de transporte",
+        "Transporte público",
+        "Estacionamento e pedágios",
+        "Manutenção de veículo",
+        "Seguro de veículo",
+        "IPVA e licenciamento",
+        "Multas de trânsito",
+        "Outros"
+    ],
+
+    "Saúde e bem-estar": [
+        "Medicamentos",
+        "Consultas e exames",
+        "Dentista",
+        "Plano de saúde",
+        "Academia",
+        "Suplementos",
+        "Tratamentos",
+        "Outros"
+    ],
+
+    "Educação": [
+        "Cursos e certificações",
+        "Livros e materiais",
+        "Mensalidades",
+        "Outros"
+    ],
+
+    "Lazer e entretenimento": [
+        "Jogos",
+        "Cinema e eventos",
+        "Passeios e viagens",
+        "Hobbies",
+        "Streaming",
+        "Outros"
+    ],
+
+    "Compras e cuidados pessoais": [
+        "Roupas e calçados",
+        "Acessórios",
+        "Eletrônicos e informática",
+        "Celulares",
+        "Presentes",
+        "Higiene pessoal",
+        "Cosméticos e perfumaria",
+        "Barbearia e cabeleireiro",
+        "Cuidados estéticos",
+        "Outros"
+    ],
+
+    "Serviços e financeiro": [
+        "Aplicativos e softwares",
+        "Armazenamento em nuvem",
+        "Telefonia",
+        "Serviços digitais e assinaturas",
+        "Tarifas bancárias",
+        "Juros e IOF",
+        "Anuidade de cartão",
+        "Empréstimos",
+        "Pagamento de dívidas",
+        "Outros"
+    ],
+
+    "Impostos e obrigações": [
+        "Imposto de renda",
+        "IPTU",
+        "Taxas governamentais",
+        "Documentação",
+        "Outros"
+    ],
+
+    "Investimentos": [
+        "Compra",
+        "Venda",
+        "Renda fixa",
+        "Criptomoedas",
+        "Proventos",
+        "Juros recebidos",
+        "Outros investimentos"
+    ],
+
+    "Receitas": [
+        "Salário",
+        "Renda extra",
+        "Freelance",
+        "Vendas",
+        "Benefícios",
+        "Outras receitas"
+    ],
+
+    "Transferências e reservas": [
+        "Transferência entre contas",
+        "Depósito",
+        "Saque",
+        "Cofrinho",
+        "Reserva financeira",
+        "Retirada de reserva",
+        "Ajuste de saldo",
+        "Outros"
+    ]
+
+};
+
+
+// =====================================
+// NORMALIZAÇÃO DA DESCRIÇÃO
+// =====================================
+
+function normalizarDescricao(descricao) {
+
+    return String(descricao || "")
+        .trim()
+        .toLocaleLowerCase("pt-BR");
+
+}
+
+
+// =====================================
+// OBTER DESCRIÇÕES ÚNICAS
+// =====================================
+
+function obterDescricoesUnicas() {
+
+    const unicas = new Map();
+
+    movimentacoes.forEach(mov => {
+
+        const descricao = String(mov.descricao || "").trim();
+
+        if (!descricao) return;
+
+        const chave = normalizarDescricao(descricao);
+
+        if (!unicas.has(chave)) {
+
+            unicas.set(chave, {
+                descricao: descricao,
+                tipos: new Set()
+            });
+
+        }
+
+        unicas.get(chave).tipos.add(mov.tipo);
+
+    });
+
+    return Array.from(unicas.entries()).map(([chave, item]) => ({
+
+        chave,
+        descricao: item.descricao,
+        tipos: Array.from(item.tipos)
+
+    }));
+
+}
+
+
+// =====================================
+// IDENTIFICAR CATEGORIAS AUTOMÁTICAS
+// =====================================
+
+function obterCategoriaAutomatica(item) {
+
+    // Só automatiza quando todas as ocorrências
+    // da descrição são do tipo CARTÕES.
+
+    if (
+        item.tipos.length === 1 &&
+        item.tipos[0] === "CARTÕES"
+    ) {
+
+        return {
+            categoria: "Cartões",
+            subcategoria: "Fatura de cartão",
+            automatica: true
+        };
+
+    }
+
+    return null;
+
+}
+
+
+// =====================================
+// CRIAR OPÇÕES DE CATEGORIA
+// =====================================
+
+function criarSelectCategorias(chave, selecionada = "") {
+
+    const select = document.createElement("select");
+
+    select.dataset.chave = chave;
+    select.dataset.campo = "categoria";
+
+    select.innerHTML = `
+        <option value="">Selecione...</option>
+    `;
+
+    Object.keys(estruturaCategorias).forEach(categoria => {
+
+        const option = document.createElement("option");
+
+        option.value = categoria;
+        option.textContent = categoria;
+
+        option.selected = categoria === selecionada;
+
+        select.appendChild(option);
+
+    });
+
+    select.addEventListener("change", function () {
+
+        const chave = this.dataset.chave;
+
+        if (!dicionarioCategorias[chave]) {
+            dicionarioCategorias[chave] = {};
+        }
+
+        dicionarioCategorias[chave].categoria = this.value;
+
+        // Ao mudar a categoria, limpa a subcategoria.
+        dicionarioCategorias[chave].subcategoria = "";
+
+        salvarCategorias();
+        atualizarSubcategoria(chave);
+
+        atualizarStatusLinha(chave);
+        atualizarIndicadores();
+
+    });
+
+    return select;
+
+}
+
+
+// =====================================
+// CRIAR OPÇÕES DE SUBCATEGORIA
+// =====================================
+
+function criarSelectSubcategorias(
+    chave,
+    categoria,
+    selecionada = ""
+) {
+
+    const select = document.createElement("select");
+
+    select.dataset.chave = chave;
+    select.dataset.campo = "subcategoria";
+
+    select.innerHTML = `
+        <option value="">Selecione...</option>
+    `;
+
+    const opcoes = estruturaCategorias[categoria] || [];
+
+    opcoes.forEach(subcategoria => {
+
+        const option = document.createElement("option");
+
+        option.value = subcategoria;
+        option.textContent = subcategoria;
+
+        option.selected = subcategoria === selecionada;
+
+        select.appendChild(option);
+
+    });
+
+    select.disabled = !categoria;
+
+    select.addEventListener("change", function () {
+
+        if (!dicionarioCategorias[chave]) {
+            dicionarioCategorias[chave] = {};
+        }
+
+        dicionarioCategorias[chave].subcategoria = this.value;
+
+        salvarCategorias();
+        atualizarIndicadores();
+
+        atualizarStatusLinha(chave);
+
+    });
+
+    return select;
+
+}
+
+
+// =====================================
+// ATUALIZAR SUBCATEGORIA
+// =====================================
+
+function atualizarSubcategoria(chave) {
+
+    const categoria = dicionarioCategorias[chave]?.categoria || "";
+
+    const linha = document.querySelector(
+        `tr[data-chave="${CSS.escape(chave)}"]`
+    );
+
+    if (!linha) return;
+
+    const celula = linha.querySelector(".celula-subcategoria");
+
+    celula.innerHTML = "";
+
+    celula.appendChild(
+        criarSelectSubcategorias(
+            chave,
+            categoria
+        )
+    );
+
+}
+
+
+// =====================================
+// SALVAR CLASSIFICAÇÕES
+// =====================================
+
+function salvarCategorias() {
+
+    localStorage.setItem(
+        "dicionarioCategorias",
+        JSON.stringify(dicionarioCategorias)
+    );
+
+}
+
+
+// =====================================
+// ATUALIZAR STATUS
+// =====================================
+
+function atualizarStatusLinha(chave) {
+
+    const linha = document.querySelector(
+        `tr[data-chave="${CSS.escape(chave)}"]`
+    );
+
+    if (!linha) return;
+
+    const dados = dicionarioCategorias[chave] || {};
+
+    const status = linha.querySelector(".celula-status");
+
+    const categoria = dados.categoria || "";
+    const subcategoria = dados.subcategoria || "";
+
+    const subcategoriasValidas =
+        estruturaCategorias[categoria] || [];
+
+    const completa =
+        categoria !== "" &&
+        subcategoria !== "" &&
+        subcategoriasValidas.includes(subcategoria);
+
+    status.innerHTML = completa
+        ? `<span class="categoria-status status-classificado">Classificado</span>`
+        : `<span class="categoria-status status-pendente">Pendente</span>`;
+
+}
+
+
+// =====================================
+// RENDERIZAR TABELA
+// =====================================
+
+function renderizarCategorias() {
+
+    const corpo = document.getElementById("corpoCategorias");
+
+    corpo.innerHTML = "";
+
+    const descricoes = obterDescricoesUnicas();
+
+    const pesquisa = document
+        .getElementById("pesquisarDescricao")
+        .value.toLocaleLowerCase("pt-BR");
+
+    const filtro = document.getElementById("filtroCategorias").value;
+
+    let exibidas = 0;
+
+    descricoes.forEach(item => {
+
+        const automatica = obterCategoriaAutomatica(item);
+
+        let dados = automatica || dicionarioCategorias[item.chave] || {};
+
+        // Atualiza automaticamente a classificação de cartões.
+        if (automatica) {
+
+            dicionarioCategorias[item.chave] = {
+                categoria: automatica.categoria,
+                subcategoria: automatica.subcategoria
+            };
+
+        }
+
+        const categoria = dados.categoria || "";
+        const subcategoria = dados.subcategoria || "";
+
+        const classificada = Boolean(categoria && subcategoria);
+
+        if (
+            !item.descricao.toLocaleLowerCase("pt-BR").includes(pesquisa)
+        ) return;
+
+        if (filtro === "PENDENTES" && (classificada || automatica)) return;
+
+        if (filtro === "CLASSIFICADAS" && (!classificada || automatica)) return;
+
+        if (filtro === "AUTOMATICAS" && !automatica) return;
+
+        exibidas++;
+
+        const linha = document.createElement("tr");
+
+        linha.dataset.chave = item.chave;
+
+        const tipos = item.tipos.join(", ");
+
+        const tdDescricao = document.createElement("td");
+        tdDescricao.className = "categoria-descricao";
+        tdDescricao.textContent = item.descricao;
+
+        const tdTipo = document.createElement("td");
+        tdTipo.className = "categoria-tipo";
+        tdTipo.textContent = tipos;
+
+        const tdCategoria = document.createElement("td");
+
+        const selectCategoria = criarSelectCategorias(
+            item.chave,
+            categoria
+        );
+
+        selectCategoria.disabled = Boolean(automatica);
+
+        tdCategoria.appendChild(selectCategoria);
+
+        const tdSubcategoria = document.createElement("td");
+        tdSubcategoria.className = "celula-subcategoria";
+
+        const selectSubcategoria = criarSelectSubcategorias(
+            item.chave,
+            categoria,
+            subcategoria
+        );
+
+        selectSubcategoria.disabled = Boolean(automatica) || !categoria;
+
+        tdSubcategoria.appendChild(selectSubcategoria);
+
+        const tdStatus = document.createElement("td");
+        tdStatus.className = "celula-status";
+
+        if (automatica) {
+
+            tdStatus.innerHTML = `
+                <span class="categoria-status status-automatico">
+                    Automático
+                </span>
+            `;
+
+        } else {
+
+            tdStatus.innerHTML = classificada
+                ? `<span class="categoria-status status-classificado">Classificado</span>`
+                : `<span class="categoria-status status-pendente">Pendente</span>`;
+
+        }
+
+        linha.append(
+            tdDescricao,
+            tdTipo,
+            tdCategoria,
+            tdSubcategoria,
+            tdStatus
+        );
+
+        corpo.appendChild(linha);
+
+    });
+
+    document.getElementById("categoriasVazio").hidden = exibidas > 0;
+
+    atualizarIndicadores();
+
+    salvarCategorias();
+
+}
+
+
+// =====================================
+// ATUALIZAR INDICADORES
+// =====================================
+
+function atualizarIndicadores() {
+
+    const descricoes = obterDescricoesUnicas();
+
+    let classificadas = 0;
+    let automaticas = 0;
+
+    descricoes.forEach(item => {
+
+        const automatica = obterCategoriaAutomatica(item);
+
+        const dados = automatica || dicionarioCategorias[item.chave] || {};
+
+        if (automatica) automaticas++;
+
+        if (dados.categoria && dados.subcategoria) {
+            classificadas++;
+        }
+
+    });
+
+    document.getElementById("totalDescricoes").textContent =
+        descricoes.length;
+
+    document.getElementById("totalClassificadas").textContent =
+        classificadas;
+
+    document.getElementById("totalPendentes").textContent =
+        descricoes.length - classificadas;
+
+}
+
+
+// =====================================
+// EVENTOS DE PESQUISA E FILTRO
+// =====================================
+
+document.getElementById("pesquisarDescricao")
+    .addEventListener("input", renderizarCategorias);
+
+document.getElementById("filtroCategorias")
+    .addEventListener("change", renderizarCategorias);
+
+
+// =====================================
+// INICIALIZAR
+// =====================================
+
+renderizarCategorias();
+
+
+
+
+
+/* =========================================
+   ANÁLISE POR CATEGORIAS
+========================================= */
+
+let graficoDistribuicaoCategorias = null;
+let graficoEvolucaoCategorias = null;
+let graficosEvolucaoSubcategorias = [];
+
+let dadosAnaliseCategorias = null;
+
+const CORES_ANALISE_CATEGORIAS = [
+    "#3B82F6",
+    "#10B981",
+    "#F59E0B",
+    "#8B5CF6",
+    "#EF4444",
+    "#06B6D4",
+    "#EC4899",
+    "#84CC16",
+    "#F97316",
+    "#64748B",
+    "#A855F7",
+    "#14B8A6"
+];
+
+const MESES_ANALISE_CATEGORIAS = [
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro"
+];
+
+
+function formatarMoedaAnalise(valor) {
+
+    return Number(valor || 0).toLocaleString("pt-BR", {
+        style: "currency",
+        currency: "BRL"
+    });
+
+}
+
+
+function obterClassificacaoAnalise(item) {
+
+    const chave = normalizarDescricao(item.descricao);
+
+    const classificacao = dicionarioCategorias[chave];
+
+    if (classificacao) {
+
+        const categoriaValida =
+            estruturaCategorias[classificacao.categoria];
+
+        const subcategoriaValida =
+            categoriaValida &&
+            categoriaValida.some(sub =>
+                normalizarTextoExcel(sub) ===
+                normalizarTextoExcel(classificacao.subcategoria)
+            );
+
+        if (
+            subcategoriaValida &&
+            classificacao.tipo === item.tipo
+        ) {
+
+            return {
+                categoria: classificacao.categoria,
+                subcategoria: classificacao.subcategoria,
+                automatica: false
+            };
+
+        }
+
+    }
+
+    // Classificação automática dos cartões
+    if (typeof obterCategoriaAutomatica === "function") {
+
+        const descricoes = obterDescricoesParaExcel();
+        const dadosDescricao = descricoes.get(chave);
+
+        if (dadosDescricao) {
+
+            const automatica = obterCategoriaAutomatica({
+                ...dadosDescricao
+            });
+
+            if (automatica && item.tipo === "CARTÕES") {
+                return automatica;
+            }
+
+        }
+
+    }
+
+    return null;
+
+}
+
+
+function obterMovimentacoesFiltradasAnalise() {
+    const ano = document.getElementById("filtroAnoCategorias").value;
+    const mes = document.getElementById("filtroMesCategorias").value;
+
+    return movimentacoes.filter(item => {
+        if (!item.data) return false;
+
+        const partesData = String(item.data).split("-");
+        if (partesData.length < 3) return false;
+
+        const anoItem = partesData[0];
+        const mesItem = partesData[1];
+
+        if (ano !== "todos" && anoItem !== ano) return false;
+        if (mes !== "todos" && mesItem !== mes) return false;
+
+        return true;
+    });
+}
+
+
+function obterTipoFinanceiroAnalise(tipo) {
+
+    const tipos = {
+        "DESPESAS": "despesas",
+        "RECEITAS": "receitas",
+        "RECEITAS NÃO-OPER.": "receitas",
+        "INVESTIMENTOS": "investimentos",
+        "SAÍDAS NÃO-OPER.": "saidas",
+        "CARTÕES": "cartoes"
+    };
+
+    return tipos[tipo] || "outros";
+
+}
+
+
+function calcularDadosAnaliseCategorias() {
+
+    const movimentacoesFiltradas =
+        obterMovimentacoesFiltradasAnalise();
+
+    const categorias = {};
+    const pendencias = {};
+
+    let totalDespesas = 0;
+    let totalReceitas = 0;
+    let totalInvestimentos = 0;
+
+    movimentacoesFiltradas.forEach(item => {
+
+        const valor = Math.abs(Number(item.valor) || 0);
+
+        const tipoFinanceiro =
+            obterTipoFinanceiroAnalise(item.tipo);
+
+        if (tipoFinanceiro === "despesas") {
+            totalDespesas += valor;
+        }
+
+        if (tipoFinanceiro === "receitas") {
+            totalReceitas += valor;
+        }
+
+        if (tipoFinanceiro === "investimentos") {
+            totalInvestimentos += valor;
+        }
+
+        const classificacao =
+            obterClassificacaoAnalise(item);
+
+        // Movimentação sem classificação
+        if (!classificacao) {
+
+            const chave =
+                normalizarDescricao(item.descricao) +
+                "|" +
+                item.tipo;
+
+            if (!pendencias[chave]) {
+
+                pendencias[chave] = {
+                    descricao: item.descricao,
+                    tipo: item.tipo,
+                    ocorrencias: 0,
+                    total: 0
+                };
+
+            }
+
+            pendencias[chave].ocorrencias++;
+            pendencias[chave].total += valor;
+
+            return;
+
+        }
+
+        const categoria = classificacao.categoria;
+        const subcategoria = classificacao.subcategoria;
+
+        const chaveCategoria =
+            tipoFinanceiro + "|" + categoria;
+
+        if (!categorias[chaveCategoria]) {
+
+            categorias[chaveCategoria] = {
+                categoria: categoria,
+                tipo: item.tipo,
+                tipoFinanceiro: tipoFinanceiro,
+                total: 0,
+                ocorrencias: 0,
+                subcategorias: {}
+            };
+
+        }
+
+        const grupo = categorias[chaveCategoria];
+
+        grupo.total += valor;
+        grupo.ocorrencias++;
+
+        if (!grupo.subcategorias[subcategoria]) {
+
+            grupo.subcategorias[subcategoria] = {
+                nome: subcategoria,
+                total: 0,
+                ocorrencias: 0
+            };
+
+        }
+
+        grupo.subcategorias[subcategoria].total += valor;
+        grupo.subcategorias[subcategoria].ocorrencias++;
+
+    });
+
+    dadosAnaliseCategorias = {
+        movimentacoes: movimentacoesFiltradas,
+        categorias: categorias,
+        pendencias: Object.values(pendencias),
+        totalDespesas: totalDespesas,
+        totalReceitas: totalReceitas,
+        totalInvestimentos: totalInvestimentos
+    };
+
+    return dadosAnaliseCategorias;
+
+}
+
+
+/* =========================================
+   INDICADORES
+========================================= */
+
+function renderizarIndicadoresAnaliseCategorias(dados) {
+
+    document.getElementById(
+        "analiseTotalDespesas"
+    ).textContent = formatarMoedaAnalise(
+        dados.totalDespesas
+    );
+
+    document.getElementById(
+        "analiseTotalReceitas"
+    ).textContent = formatarMoedaAnalise(
+        dados.totalReceitas
+    );
+
+    document.getElementById(
+        "analiseTotalInvestimentos"
+    ).textContent = formatarMoedaAnalise(
+        dados.totalInvestimentos
+    );
+
+    document.getElementById(
+        "analisePendentes"
+    ).textContent = dados.pendencias.length;
+
+    document.getElementById(
+        "contadorPendenciasCategorias"
+    ).textContent =
+        dados.pendencias.length + " pendentes";
+
+}
+
+
+/* =========================================
+   DISTRIBUIÇÃO
+========================================= */
+
+
+function renderizarGraficoDistribuicaoCategorias(dados) {
+    const canvas = document.getElementById("graficoDistribuicaoCategorias");
+
+    if (!canvas) {
+        console.error(
+            "Canvas graficoDistribuicaoCategorias não encontrado no HTML."
+        );
+        return;
+    }
+
+    const container = canvas.parentElement;
+
+    if (!container) {
+        console.error("Container do gráfico de distribuição não encontrado.");
+        return;
+    }
+
+    // Remove mensagem anterior, sem destruir o canvas.
+    const mensagemAnterior = container.querySelector(
+        ".mensagem-grafico-vazio"
+    );
+
+    if (mensagemAnterior) {
+        mensagemAnterior.remove();
+    }
+
+    // Destroi o gráfico anterior, caso exista.
+    if (graficoDistribuicaoCategorias) {
+        graficoDistribuicaoCategorias.destroy();
+        graficoDistribuicaoCategorias = null;
+    }
+
+    const tipo = document.getElementById(
+        "filtroGraficoCategorias"
+    )?.value || "DESPESAS";
+
+    const grupos = Object.values(dados.categorias).filter(
+        item => item.tipo === tipo
+    );
+
+    // Se não houver dados, mantém o canvas no HTML.
+    if (!grupos.length) {
+        const mensagem = document.createElement("div");
+
+        mensagem.className = "mensagem-grafico-vazio";
+        mensagem.textContent = "Não existem dados para exibir neste período.";
+
+        mensagem.style.textAlign = "center";
+        mensagem.style.padding = "20px";
+        mensagem.style.color = "#94a3b8";
+
+        container.appendChild(mensagem);
+        return;
+    }
+
+    const contexto = canvas.getContext("2d");
+
+    graficoDistribuicaoCategorias = new Chart(contexto, {
+        type: "doughnut",
+        data: {
+            labels: grupos.map(item => item.categoria),
+            datasets: [{
+                data: grupos.map(item => item.total),
+                backgroundColor: grupos.map(
+                    (_, indice) =>
+                        CORES_ANALISE_CATEGORIAS[
+                            indice % CORES_ANALISE_CATEGORIAS.length
+                        ]
+                ),
+                borderColor: "#1e293b",
+                borderWidth: 3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: "bottom",
+                    labels: {
+                        color: "#e2e8f0",
+                        padding: 15
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(contexto) {
+                            const valor = contexto.raw;
+                            return contexto.label + ": " +
+                                formatarMoedaAnalise(valor);
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+
+
+
+/* =========================================
+   RANKING
+========================================= */
+
+function renderizarRankingCategorias(dados) {
+
+    const container = document.getElementById(
+        "rankingCategorias"
+    );
+
+    const tipo = document.getElementById(
+        "filtroGraficoCategorias"
+    ).value;
+
+    const grupos = Object.values(dados.categorias)
+        .filter(item => item.tipo === tipo)
+        .sort((a, b) => b.total - a.total);
+
+    container.innerHTML = "";
+
+    if (!grupos.length) {
+
+        container.innerHTML =
+            '<div class="analise-vazia">Nenhuma categoria encontrada.</div>';
+
+        return;
+
+    }
+
+    const total = grupos.reduce(
+        (soma, item) => soma + item.total,
+        0
+    );
+
+    grupos.forEach((item, index) => {
+
+        const percentual = total > 0
+            ? item.total / total * 100
+            : 0;
+
+        const linha = document.createElement("div");
+        linha.className = "item-ranking-categoria";
+
+        const cabecalho = document.createElement("div");
+        cabecalho.className = "ranking-cabecalho";
+
+        const nome = document.createElement("span");
+        nome.className = "ranking-nome";
+        nome.textContent =
+            (index + 1) + ". " + item.categoria;
+
+        const valor = document.createElement("span");
+        valor.className = "ranking-valor";
+        valor.textContent = formatarMoedaAnalise(item.total);
+
+        cabecalho.append(nome, valor);
+
+        const fundo = document.createElement("div");
+        fundo.className = "ranking-barra-fundo";
+
+        const barra = document.createElement("div");
+        barra.className = "ranking-barra";
+
+        barra.style.width = percentual + "%";
+
+        barra.style.backgroundColor =
+            CORES_ANALISE_CATEGORIAS[
+                index % CORES_ANALISE_CATEGORIAS.length
+            ];
+
+        fundo.appendChild(barra);
+
+        const percentualTexto = document.createElement("span");
+        percentualTexto.className = "ranking-percentual";
+        percentualTexto.textContent =
+            percentual.toFixed(1) + "% do total";
+
+        linha.append(
+            cabecalho,
+            fundo,
+            percentualTexto
+        );
+
+        container.appendChild(linha);
+
+    });
+
+}
+
+
+/* =========================================
+   DETALHAMENTO POR CATEGORIA
+========================================= */
+
+function renderizarDetalhamentoCategorias(dados) {
+
+    const container = document.getElementById(
+        "detalhamentoCategorias"
+    );
+
+    const tipo = document.getElementById(
+        "filtroDetalhamentoCategorias"
+    ).value;
+
+    const grupos = Object.values(dados.categorias)
+        .filter(item => item.tipo === tipo)
+        .sort((a, b) => b.total - a.total);
+
+    container.innerHTML = "";
+
+    if (!grupos.length) {
+
+        container.innerHTML =
+            '<div class="analise-vazia">Nenhuma categoria encontrada.</div>';
+
+        return;
+
+    }
+
+    grupos.forEach((item, index) => {
+
+        const bloco = document.createElement("div");
+
+        bloco.className =
+            "item-detalhamento-categoria";
+
+        const cabecalho = document.createElement("div");
+        cabecalho.className = "detalhamento-cabecalho";
+
+        cabecalho.setAttribute("role", "button");
+        cabecalho.setAttribute("tabindex", "0");
+
+        const nome = document.createElement("span");
+        nome.className = "detalhamento-nome";
+        nome.textContent =
+            item.categoria +
+            " (" +
+            item.ocorrencias +
+            " movimentações)";
+
+        const valor = document.createElement("span");
+        valor.className = "detalhamento-total";
+        valor.textContent = formatarMoedaAnalise(item.total);
+
+        cabecalho.append(nome, valor);
+
+        const conteudo = document.createElement("div");
+        conteudo.className = "detalhamento-conteudo";
+        conteudo.hidden = false;
+
+        Object.values(item.subcategorias)
+            .sort((a, b) => b.total - a.total)
+            .forEach(sub => {
+
+                const linha = document.createElement("div");
+                linha.className = "linha-subcategoria";
+
+                const nomeSub = document.createElement("span");
+                nomeSub.className = "subcategoria-nome";
+
+                nomeSub.textContent =
+                    sub.nome +
+                    " (" +
+                    sub.ocorrencias +
+                    ")";
+
+                const valorSub = document.createElement("span");
+                valorSub.className = "subcategoria-valor";
+
+                valorSub.textContent =
+                    formatarMoedaAnalise(sub.total);
+
+                linha.append(nomeSub, valorSub);
+                conteudo.appendChild(linha);
+
+            });
+
+        function alternarDetalhamento() {
+            conteudo.hidden = !conteudo.hidden;
+        }
+
+        cabecalho.addEventListener(
+            "click",
+            alternarDetalhamento
+        );
+
+        cabecalho.addEventListener("keydown", evento => {
+
+            if (
+                evento.key === "Enter" ||
+                evento.key === " "
+            ) {
+
+                evento.preventDefault();
+                alternarDetalhamento();
+
+            }
+
+        });
+
+        bloco.append(cabecalho, conteudo);
+
+        container.appendChild(bloco);
+
+    });
+
+}
+
+
+/* =========================================
+   PENDÊNCIAS
+========================================= */
+
+function renderizarPendenciasCategorias(dados) {
+
+    const corpo = document.getElementById(
+        "corpoPendenciasCategorias"
+    );
+
+    corpo.innerHTML = "";
+
+    if (!dados.pendencias.length) {
+
+        const linha = document.createElement("tr");
+        const celula = document.createElement("td");
+
+        celula.colSpan = 4;
+        celula.textContent =
+            "Todas as movimentações do período possuem classificação.";
+
+        celula.className = "analise-vazia";
+
+        linha.appendChild(celula);
+        corpo.appendChild(linha);
+
+        return;
+
+    }
+
+    dados.pendencias
+        .sort((a, b) => b.total - a.total)
+        .forEach(item => {
+
+            const linha = document.createElement("tr");
+
+            const descricao = document.createElement("td");
+            descricao.textContent = item.descricao;
+
+            const tipo = document.createElement("td");
+            tipo.textContent = item.tipo;
+
+            const ocorrencias = document.createElement("td");
+            ocorrencias.textContent = item.ocorrencias;
+
+            const total = document.createElement("td");
+            total.textContent =
+                formatarMoedaAnalise(item.total);
+
+            linha.append(
+                descricao,
+                tipo,
+                ocorrencias,
+                total
+            );
+
+            corpo.appendChild(linha);
+
+        });
+
+}
+
+
+/* =========================================
+   EVOLUÇÃO MENSAL
+========================================= */
+
+
+function renderizarEvolucaoMensalCategorias() {
+
+    const container = document.getElementById(
+        "graficosEvolucaoCategorias"
+    );
+
+    if (!container) {
+        console.error("Container dos gráficos de evolução não encontrado.");
+        return;
+    }
+
+    // Destroi os gráficos anteriores.
+    if (graficoEvolucaoCategorias) {
+        graficoEvolucaoCategorias.destroy();
+        graficoEvolucaoCategorias = null;
+    }
+
+    graficosEvolucaoSubcategorias.forEach(grafico => {
+        grafico.destroy();
+    });
+
+    graficosEvolucaoSubcategorias = [];
+
+    container.innerHTML = "";
+
+    // Obtém o tipo selecionado.
+    const tipo = document.getElementById(
+        "filtroGraficoCategorias"
+    ).value;
+
+    // Obtém o ano selecionado.
+    const anoSelecionado = document.getElementById(
+        "filtroAnoCategorias"
+    ).value;
+
+    // Se estiver em Todos os anos, utiliza o ano atual.
+    const ano = anoSelecionado !== "todos"
+        ? anoSelecionado
+        : String(new Date().getFullYear());
+
+    const nomesMeses = [
+        "Jan", "Fev", "Mar", "Abr", "Mai", "Jun",
+        "Jul", "Ago", "Set", "Out", "Nov", "Dez"
+    ];
+
+    // Estrutura que armazenará categorias e subcategorias.
+    const categorias = {};
+
+    // Percorre todas as movimentações.
+    movimentacoes.forEach(item => {
+
+        if (item.tipo !== tipo) return;
+        if (!item.data) return;
+
+        const partesData = String(item.data).split("-");
+
+        if (partesData.length < 3) return;
+
+        const anoItem = partesData[0];
+        const mesItem = Number(partesData[1]);
+
+        if (anoItem !== ano || mesItem < 1 || mesItem > 12) {
+            return;
+        }
+
+        const classificacao = obterClassificacaoAnalise(item);
+
+        if (!classificacao) return;
+
+        const nomeCategoria = classificacao.categoria;
+        const nomeSubcategoria = classificacao.subcategoria;
+
+        const valor = Math.abs(Number(item.valor) || 0);
+
+        // Cria a categoria, caso ainda não exista.
+        if (!categorias[nomeCategoria]) {
+
+            categorias[nomeCategoria] = {
+                nome: nomeCategoria,
+                total: 0,
+                ocorrencias: 0,
+                meses: Array(12).fill(0),
+                subcategorias: {}
+            };
+
+        }
+
+        const categoria = categorias[nomeCategoria];
+
+        categoria.total += valor;
+        categoria.ocorrencias++;
+        categoria.meses[mesItem - 1] += valor;
+
+        // Cria a subcategoria, caso ainda não exista.
+        if (!categoria.subcategorias[nomeSubcategoria]) {
+
+            categoria.subcategorias[nomeSubcategoria] = {
+                nome: nomeSubcategoria,
+                total: 0,
+                ocorrencias: 0,
+                meses: Array(12).fill(0)
+            };
+
+        }
+
+        const subcategoria = categoria.subcategorias[nomeSubcategoria];
+
+        subcategoria.total += valor;
+        subcategoria.ocorrencias++;
+        subcategoria.meses[mesItem - 1] += valor;
+
+    });
+
+    const listaCategorias = Object.values(categorias).sort(
+        (a, b) => b.total - a.total
+    );
+
+    // Exibe mensagem quando não existem movimentações.
+    if (!listaCategorias.length) {
+
+        container.innerHTML = `
+            <div class="mensagem-grafico-vazio">
+                Não existem movimentações classificadas para
+                ${tipo} em ${ano}.
+            </div>
+        `;
+
+        return;
+    }
+
+    // Paleta de cores.
+    const obterCor = indice =>
+        CORES_ANALISE_CATEGORIAS[
+            indice % CORES_ANALISE_CATEGORIAS.length
+        ];
+
+    // Configuração comum dos gráficos.
+    function criarConfiguracao(datasets) {
+
+        return {
+            type: "line",
+
+            data: {
+                labels: nomesMeses,
+                datasets: datasets
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                interaction: {
+                    intersect: false,
+                    mode: "index"
+                },
+
+                plugins: {
+
+                    legend: {
+                        position: "bottom",
+
+                        labels: {
+                            color: "#e2e8f0",
+                            padding: 15,
+                            usePointStyle: true
+                        }
+                    },
+
+                    tooltip: {
+                        callbacks: {
+                            label: function(contexto) {
+                                return contexto.dataset.label + ": " +
+                                    formatarMoedaAnalise(contexto.parsed.y);
+                            }
+                        }
+                    }
+
+                },
+
+                scales: {
+
+                    x: {
+                        ticks: {
+                            color: "#cbd5e1"
+                        },
+
+                        grid: {
+                            color: "rgba(148, 163, 184, 0.12)"
+                        }
+                    },
+
+                    y: {
+                        beginAtZero: true,
+
+                        ticks: {
+                            color: "#cbd5e1",
+
+                            callback: function(valor) {
+                                return Number(valor).toLocaleString(
+                                    "pt-BR",
+                                    {
+                                        notation: "compact",
+                                        maximumFractionDigits: 1
+                                    }
+                                );
+                            }
+                        },
+
+                        grid: {
+                            color: "rgba(148, 163, 184, 0.12)"
+                        }
+                    }
+
+                }
+
+            }
+
+        };
+
+    }
+
+    // Cria um painel para cada gráfico.
+    function criarPainel(titulo, descricao) {
+
+        const painel = document.createElement("div");
+
+        painel.className = "painel-grafico-evolucao";
+
+        const cabecalho = document.createElement("div");
+        cabecalho.className = "painel-grafico-evolucao-cabecalho";
+
+        const tituloElemento = document.createElement("h3");
+        tituloElemento.textContent = titulo;
+
+        const descricaoElemento = document.createElement("p");
+        descricaoElemento.textContent = descricao;
+
+        cabecalho.append(tituloElemento, descricaoElemento);
+
+        const areaGrafico = document.createElement("div");
+        areaGrafico.className = "area-grafico-evolucao";
+
+        const canvas = document.createElement("canvas");
+
+        areaGrafico.appendChild(canvas);
+
+        painel.append(cabecalho, areaGrafico);
+
+        container.appendChild(painel);
+
+        return canvas;
+
+    }
+
+    // =====================================================
+    // GRÁFICO 1: EVOLUÇÃO MENSAL DAS CATEGORIAS
+    // =====================================================
+
+    const datasetsCategorias = listaCategorias.map(
+        (categoria, indice) => {
+
+            const cor = obterCor(indice);
+
+            return {
+                label: `${categoria.nome} (${categoria.ocorrencias})`,
+                data: categoria.meses,
+                borderColor: cor,
+                backgroundColor: cor,
+                pointBackgroundColor: cor,
+                pointRadius: 3,
+                pointHoverRadius: 6,
+                borderWidth: 2,
+                tension: 0.3,
+                fill: false
+            };
+
+        }
+    );
+
+    const canvasPrincipal = criarPainel(
+        `Evolução mensal — Categorias (${ano})`,
+        `Movimentação mensal de todas as categorias de ${tipo}.`
+    );
+
+    graficoEvolucaoCategorias = new Chart(
+        canvasPrincipal.getContext("2d"),
+        criarConfiguracao(datasetsCategorias)
+    );
+
+    // =====================================================
+    // GRÁFICOS INDIVIDUAIS: EVOLUÇÃO DAS SUBCATEGORIAS
+    // =====================================================
+
+    listaCategorias.forEach((categoria, indiceCategoria) => {
+
+        const subcategorias = Object.values(
+            categoria.subcategorias
+        ).sort((a, b) => b.total - a.total);
+
+        const datasetsSubcategorias = subcategorias.map(
+            (subcategoria, indice) => {
+
+                const cor = obterCor(indice);
+
+                return {
+                    label: `${subcategoria.nome} (${subcategoria.ocorrencias})`,
+                    data: subcategoria.meses,
+                    borderColor: cor,
+                    backgroundColor: cor,
+                    pointBackgroundColor: cor,
+                    pointRadius: 3,
+                    pointHoverRadius: 6,
+                    borderWidth: 2,
+                    tension: 0.3,
+                    fill: false
+                };
+
+            }
+        );
+
+        const canvasCategoria = criarPainel(
+            `Evolução mensal — ${categoria.nome}`,
+            `${categoria.ocorrencias} movimentações | ` +
+            `${subcategorias.length} subcategorias`
+        );
+
+        const grafico = new Chart(
+            canvasCategoria.getContext("2d"),
+            criarConfiguracao(datasetsSubcategorias)
+        );
+
+        graficosEvolucaoSubcategorias.push(grafico);
+
+    });
+
+}
+
+
+
+/* =========================================
+   ESTRUTURA DE CATEGORIAS
+========================================= */
+
+function renderizarEstruturaVisualCategorias() {
+
+    const container = document.getElementById(
+        "estruturaVisualCategorias"
+    );
+
+    container.innerHTML = "";
+
+    Object.entries(estruturaCategorias).forEach(
+        ([categoria, subcategorias]) => {
+
+            const bloco = document.createElement("div");
+
+            bloco.className =
+                "estrutura-item-categoria";
+
+            const titulo = document.createElement("h4");
+            titulo.textContent = categoria;
+
+            const lista = document.createElement("ul");
+
+            subcategorias.forEach(subcategoria => {
+
+                const item = document.createElement("li");
+
+                item.textContent = subcategoria;
+
+                lista.appendChild(item);
+
+            });
+
+            bloco.append(titulo, lista);
+
+            container.appendChild(bloco);
+
+        }
+    );
+
+}
+
+
+/* =========================================
+   ATUALIZAÇÃO GERAL
+========================================= */
+
+function atualizarAnaliseCategorias() {
+
+    if (
+        typeof movimentacoes === "undefined" ||
+        !Array.isArray(movimentacoes)
+    ) {
+        console.error("Movimentações não estão disponíveis.");
+        return;
+    }
+
+    if (
+        typeof dicionarioCategorias === "undefined" ||
+        typeof estruturaCategorias === "undefined"
+    ) {
+        console.error("Estrutura de categorias não está disponível.");
+        return;
+    }
+
+    const dados = calcularDadosAnaliseCategorias();
+
+    renderizarIndicadoresAnaliseCategorias(dados);
+
+    renderizarGraficoDistribuicaoCategorias(dados);
+
+    renderizarRankingCategorias(dados);
+
+    renderizarDetalhamentoCategorias(dados);
+
+    renderizarPendenciasCategorias(dados);
+
+    renderizarEvolucaoMensalCategorias();
+
+    renderizarEstruturaVisualCategorias();
+
+}
+
+
+/* =========================================
+   INICIALIZAÇÃO E EVENTOS
+========================================= */
+
+function inicializarAnaliseCategorias() {
+
+    const seletorAno = document.getElementById(
+        "filtroAnoCategorias"
+    );
+
+    if (!seletorAno) return;
+
+    const anos = [
+        ...new Set(
+            movimentacoes
+                .filter(item => item.data)
+                .map(item => String(item.data).substring(0, 4))
+        )
+    ].sort((a, b) => b.localeCompare(a));
+
+    const anoAtual = String(new Date().getFullYear());
+
+    seletorAno.innerHTML = "";
+
+    seletorAno.add(new Option("Todos os anos", "todos"));
+
+    anos.forEach(ano => {
+        seletorAno.add(new Option(ano, ano));
+    });
+
+    if (anos.includes(anoAtual)) {
+        seletorAno.value = anoAtual;
+    } else {
+        seletorAno.value = "todos";
+    }
+
+    // Define o mês atual.
+    document.getElementById("filtroMesCategorias").value =
+        String(new Date().getMonth() + 1).padStart(2, "0");
+
+    // Sincroniza os filtros antes da primeira atualização.
+    document.getElementById("filtroDetalhamentoCategorias").value =
+        document.getElementById("filtroGraficoCategorias").value;
+
+    atualizarAnaliseCategorias();
+
+}
+
+
+// Eventos dos filtros
+document.getElementById(
+    "filtroAnoCategorias"
+).addEventListener("change", atualizarAnaliseCategorias);
+
+document.getElementById(
+    "filtroMesCategorias"
+).addEventListener("change", atualizarAnaliseCategorias);
+
+document.getElementById("filtroGraficoCategorias")
+    .addEventListener("change", function() {
+
+        // Sincroniza o filtro oculto de detalhamento.
+        document.getElementById("filtroDetalhamentoCategorias").value =
+            this.value;
+
+        atualizarAnaliseCategorias();
+
+    });
+
+
+
+document.getElementById(
+    "filtroDetalhamentoCategorias"
+).addEventListener("change", atualizarAnaliseCategorias);
+
+
+document.getElementById(
+    "limparFiltrosCategorias"
+).addEventListener("click", () => {
+
+    document.getElementById(
+        "filtroAnoCategorias"
+    ).value = "todos";
+
+    document.getElementById(
+        "filtroMesCategorias"
+    ).value = "todos";
+
+    document.getElementById(
+        "filtroTipoCategorias"
+    ).value = "todos";
+
+    atualizarAnaliseCategorias();
+
+});
+
+
+document.getElementById(
+    "atualizarAnaliseCategorias"
+).addEventListener("click", atualizarAnaliseCategorias);
