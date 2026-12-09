@@ -12,7 +12,9 @@
     
     <nav class="abas" aria-label="Navegação principal">
         <button class="aba ativa" data-aba="principal">Principal</button>
+        <button class="aba ativa" data-aba="analiseCategorias">Análise por categorias</button>
         <button class="aba" data-aba="dados">Dados</button>
+        <button class="aba" data-aba="categorias">Categorias</button>
         <button class="aba" data-aba="fluxo-caixa">Fluxo de Caixa Anual</button>
         <button class="aba" data-aba="analises">Análises Estratégicas</button>
         <button class="aba" data-aba="projecao">Projeção Financeira</button>
@@ -869,6 +871,454 @@
             </div>
 
         </section>
+
+
+        <section class="conteudo-aba" id="categorias">
+
+            <div class="categorias-cabecalho">
+                <div>
+                    <h2 class="titulo-secao">Classificação das Movimentações</h2>
+                    <p class="descricao-secao">
+                        Organize suas movimentações por categorias e subcategorias.
+                    </p>
+                </div>
+            </div>
+
+            <div class="categorias-indicadores">
+                <div class="categoria-indicador">
+                    <span>Descrições únicas</span>
+                    <strong id="totalDescricoes">0</strong>
+                </div>
+
+                <div class="categoria-indicador">
+                    <span>Classificadas</span>
+                    <strong id="totalClassificadas">0</strong>
+                </div>
+
+                <div class="categoria-indicador">
+                    <span>Pendentes</span>
+                    <strong id="totalPendentes">0</strong>
+                </div>
+            </div>
+
+            <div class="excel-categorias">
+
+                <div class="excel-categorias-botoes">
+                    <button type="button" id="exportarCategorias">
+                        <span>↓</span> Exportar Excel
+                    </button>
+
+                    <button type="button" id="selecionarImportacao">
+                        <span>↑</span> Importar Excel
+                    </button>
+
+                    <input
+                        type="file"
+                        id="arquivoCategorias"
+                        accept=".xlsx,.xls"
+                        hidden
+                    >
+                </div>
+
+                <div id="areaImportacaoCategorias" hidden>
+
+                    <div class="importacao-cabecalho">
+                        <div>
+                            <h3>Conferência da importação</h3>
+                            <p id="nomeArquivoCategorias"></p>
+                        </div>
+
+                        <button type="button" id="cancelarImportacao">
+                            Cancelar
+                        </button>
+                    </div>
+
+                    <div class="importacao-indicadores">
+                        <div>
+                            <strong id="totalLinhasImportacao">0</strong>
+                            <span>Linhas encontradas</span>
+                        </div>
+
+                        <div>
+                            <strong id="totalValidasImportacao">0</strong>
+                            <span>Válidas</span>
+                        </div>
+
+                        <div>
+                            <strong id="totalIgnoradasImportacao">0</strong>
+                            <span>Serão ignoradas</span>
+                        </div>
+                    </div>
+
+                    <div class="importacao-layout">
+
+                        <div class="importacao-tabela-container">
+
+                            <h4>Movimentações da planilha</h4>
+
+                            <div class="tabela-scroll">
+                                <table class="tabela-importacao">
+                                    <thead>
+                                        <tr>
+                                            <th>Descrição</th>
+                                            <th>Categoria</th>
+                                            <th>Subcategoria</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+
+                                    <tbody id="corpoPreviaImportacao"></tbody>
+                                </table>
+                            </div>
+
+                        </div>
+
+                        <aside class="lista-categorias-excel">
+
+                            <h4>Categorias disponíveis</h4>
+
+                            <p>
+                                Utilize somente estas categorias e subcategorias
+                                na planilha.
+                            </p>
+
+                            <div id="listaCategoriasExcel"></div>
+
+                        </aside>
+
+                    </div>
+
+                    <div class="importacao-rodape">
+                        <p id="mensagemImportacao"></p>
+
+                        <button
+                            type="button"
+                            id="confirmarImportacao"
+                            disabled
+                        >
+                            Confirmar importação
+                        </button>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <div class="categorias-painel">
+
+                <div class="categorias-ferramentas">
+
+                    <input
+                        type="text"
+                        id="pesquisarDescricao"
+                        placeholder="Pesquisar descrição..."
+                    >
+
+                    <select id="filtroCategorias">
+                        <option value="TODAS">Todas as movimentações</option>
+                        <option value="PENDENTES">Não classificadas</option>
+                        <option value="CLASSIFICADAS">Classificadas</option>
+                        <option value="AUTOMATICAS">Automáticas</option>
+                    </select>
+
+                </div>
+
+                <div class="categorias-tabela-container">
+
+                    <table class="tabela-categorias">
+
+                        <thead>
+                            <tr>
+                                <th>Descrição</th>
+                                <th>Tipo original</th>
+                                <th>Categoria</th>
+                                <th>Subcategoria</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="corpoCategorias"></tbody>
+
+                    </table>
+
+                </div>
+
+                <div id="categoriasVazio" class="categorias-vazio" hidden>
+                    Nenhuma descrição encontrada.
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <section class="conteudo-aba" id="analiseCategorias">
+
+            <div class="cabecalho-analise">
+                <div>
+                    <h2>Análise por Categorias</h2>
+                    <p>
+                        Acompanhe a distribuição das suas movimentações
+                        e entenda para onde seu dinheiro está indo.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    id="atualizarAnaliseCategorias"
+                    class="btn-atualizar-analise"
+                >
+                    ↻ Atualizar análise
+                </button>
+            </div>
+
+
+            <!-- FILTROS -->
+
+            <div class="painel-filtros-categorias">
+
+                <div class="filtro-categoria">
+                    <label for="filtroAnoCategorias">Ano</label>
+                    <select id="filtroAnoCategorias"></select>
+                </div>
+
+                <div class="filtro-categoria">
+                    <label for="filtroMesCategorias">Mês</label>
+                    <select id="filtroMesCategorias">
+                        <option value="todos">Todos os meses</option>
+                        <option value="01">Janeiro</option>
+                        <option value="02">Fevereiro</option>
+                        <option value="03">Março</option>
+                        <option value="04">Abril</option>
+                        <option value="05">Maio</option>
+                        <option value="06">Junho</option>
+                        <option value="07">Julho</option>
+                        <option value="08">Agosto</option>
+                        <option value="09">Setembro</option>
+                        <option value="10">Outubro</option>
+                        <option value="11">Novembro</option>
+                        <option value="12">Dezembro</option>
+                    </select>
+                </div>
+
+                <button
+                    type="button"
+                    id="limparFiltrosCategorias"
+                    class="btn-limpar-filtros"
+                >
+                    Limpar filtros
+                </button>
+
+            </div>
+
+
+            <!-- INDICADORES -->
+
+            <div class="indicadores-categorias">
+
+                <div class="card-indicador-categoria">
+                    <span class="indicador-titulo">Total de despesas</span>
+                    <strong id="analiseTotalDespesas">R$ 0,00</strong>
+                    <small>Saídas classificadas</small>
+                </div>
+
+                <div class="card-indicador-categoria">
+                    <span class="indicador-titulo">Total de receitas</span>
+                    <strong id="analiseTotalReceitas">R$ 0,00</strong>
+                    <small>Entradas classificadas</small>
+                </div>
+
+                <div class="card-indicador-categoria">
+                    <span class="indicador-titulo">Investimentos</span>
+                    <strong id="analiseTotalInvestimentos">R$ 0,00</strong>
+                    <small>Movimentações de investimento</small>
+                </div>
+
+                <div class="card-indicador-categoria">
+                    <span class="indicador-titulo">Classificações pendentes</span>
+                    <strong id="analisePendentes">0</strong>
+                    <small>Descrições sem categoria válida</small>
+                </div>
+
+            </div>
+
+
+            <!-- DISTRIBUIÇÃO -->
+
+            <div class="grade-analise-categorias">
+
+                <div class="painel-analise">
+
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Distribuição por categoria</h3>
+                            <p>Participação de cada categoria no período.</p>
+                        </div>
+
+                        <select id="filtroGraficoCategorias">
+                            <option value="DESPESAS">Despesas</option>
+                            <option value="RECEITAS">Receitas</option>
+                            <option value="RECEITAS NÃO-OPER.">
+                                Receitas não operacionais
+                            </option>
+                            <option value="INVESTIMENTOS">Investimentos</option>
+                            <option value="SAÍDAS NÃO-OPER.">
+                                Saídas não operacionais
+                            </option>
+                            <option value="CARTÕES">Cartões</option>
+                        </select>
+                    </div>
+
+                    <div class="grafico-categorias-container">
+                        <canvas id="graficoDistribuicaoCategorias"></canvas>
+                    </div>
+
+                </div>
+
+
+                <!-- RANKING -->
+
+                <div class="painel-analise">
+
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Ranking de categorias</h3>
+                            <p>Da maior para a menor movimentação.</p>
+                        </div>
+                    </div>
+
+                    <div
+                        id="rankingCategorias"
+                        class="lista-ranking-categorias"
+                    ></div>
+
+                </div>
+
+            </div>
+
+
+            <!-- DETALHAMENTO -->
+
+            <div class="painel-analise painel-detalhamento-categorias">
+
+                <div class="titulo-painel-analise">
+                    <div>
+                        <h3>Detalhamento das categorias</h3>
+                        <p>
+                            Consulte os valores e as subcategorias
+                            utilizadas no período.
+                        </p>
+                    </div>
+
+                    <select id="filtroDetalhamentoCategorias" hidden>
+                        <option value="DESPESAS">Despesas</option>
+                        <option value="RECEITAS">Receitas</option>
+                        <option value="RECEITAS NÃO-OPER.">
+                            Receitas não operacionais
+                        </option>
+                        <option value="INVESTIMENTOS">Investimentos</option>
+                        <option value="SAÍDAS NÃO-OPER.">
+                            Saídas não operacionais
+                        </option>
+                        <option value="CARTÕES">Cartões</option>
+                    </select>
+                </div>
+
+                <div
+                    id="detalhamentoCategorias"
+                    class="detalhamento-lista-categorias"
+                ></div>
+
+            </div>
+
+
+            <!-- EVOLUÇÃO MENSAL -->
+
+            <div class="painel-analise painel-evolucao-categorias">
+
+                <div class="titulo-painel-analise">
+                    <div>
+                        <h3>Evolução mensal</h3>
+                        <p>
+                            Compare a movimentação das principais categorias
+                            ao longo do ano selecionado.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grafico-evolucao-container">
+                    <div id="graficosEvolucaoCategorias"></div>
+                </div>
+
+            </div>
+
+
+            <!-- MOVIMENTAÇÕES SEM CLASSIFICAÇÃO -->
+
+            <div class="painel-analise painel-pendencias-categorias">
+
+                <div class="titulo-painel-analise">
+                    <div>
+                        <h3>Movimentações sem classificação</h3>
+                        <p>
+                            Descrições que ainda precisam receber
+                            uma categoria e subcategoria.
+                        </p>
+                    </div>
+
+                    <span
+                        id="contadorPendenciasCategorias"
+                        class="contador-pendencias-categorias"
+                    >
+                        0 pendentes
+                    </span>
+                </div>
+
+                <div class="tabela-categorias-scroll">
+
+                    <table class="tabela-pendencias-categorias">
+
+                        <thead>
+                            <tr>
+                                <th>Descrição</th>
+                                <th>Tipo</th>
+                                <th>Ocorrências</th>
+                                <th>Total movimentado</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="corpoPendenciasCategorias"></tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+
+
+            <!-- RESUMO DA ESTRUTURA -->
+
+            <div class="painel-analise painel-estrutura-categorias">
+
+                <div class="titulo-painel-analise">
+                    <div>
+                        <h3>Estrutura de categorias</h3>
+                        <p>
+                            Visualize todas as categorias e subcategorias
+                            disponíveis no seu sistema.
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    id="estruturaVisualCategorias"
+                    class="estrutura-visual-categorias"
+                ></div>
+
+            </div>
+
+        </section>
+
 
     </main>
 
