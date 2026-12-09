@@ -14,6 +14,10 @@ botoesAbas.forEach(botao => {
         // BOTÃO CARREGAR JSBIN
         if (botao.id === "carregarJsbin") {
             carregarDoJsbin();
+
+            // Vai para a tela principal
+            document.querySelector('[data-aba="principal"]').click();
+
             return;
         }
 
@@ -113,7 +117,7 @@ async function carregarDoJsbin() {
             {
                 method: "GET",
                 headers: {
-                    "X-Master-Key": ""
+                    "X-Master-Key": "$2a$10$R5vvSGzscaFNnn8f5KeA4.G1UwBcAw83JNCsaHJ/CMGCMgIVP2Oxe"
                 }
             }
         );
@@ -10779,6 +10783,11 @@ function confirmarImportacaoCategorias() {
     // Salva as classificações.
     salvarCategorias();
 
+    // Indica alteração somente se alguma classificação foi atualizada.
+    if (atualizadas > 0) {
+        indicarAlteracao();
+    }
+
     // Fecha a área de importação.
     document.getElementById(
         "areaImportacaoCategorias"
@@ -11123,6 +11132,7 @@ function criarSelectCategorias(chave, selecionada = "") {
         atualizarStatusLinha(chave);
         atualizarIndicadores();
 
+        indicarAlteracao();
     });
 
     return select;
@@ -11179,6 +11189,8 @@ function criarSelectSubcategorias(
 
         atualizarStatusLinha(chave);
 
+        atualizarStatusLinha(chave);
+        indicarAlteracao();
     });
 
     return select;
@@ -11461,6 +11473,9 @@ let graficosEvolucaoSubcategorias = [];
 
 let graficoDistribuicaoGeralCategorias = null;
 let graficoEvolucaoGeralCategorias = null;
+
+let graficoPizzaEntradas = null;
+let graficoPizzaSaidas = null;
 
 let dadosAnaliseCategorias = null;
 
@@ -12550,11 +12565,13 @@ function atualizarAnaliseCategorias() {
     // Atualiza os novos indicadores.
     renderizarIndicadoresGeraisCategorias(dadosGeraisCategorias);
 
-    // Atualiza o novo gráfico de pizza.
-    renderizarDistribuicaoGeralCategorias(dadosGeraisCategorias);
+    // NOVA ANÁLISE DE ENTRADAS
+    renderizarPizzaFluxoCategorias(dadosGeraisCategorias, "entrada");
+    renderizarRankingFluxoCategorias(dadosGeraisCategorias, "entrada");
 
-    // Atualiza o novo ranking geral.
-    renderizarRankingGeralCategorias(dadosGeraisCategorias);
+    // NOVA ANÁLISE DE SAÍDAS
+    renderizarPizzaFluxoCategorias(dadosGeraisCategorias, "saida");
+    renderizarRankingFluxoCategorias(dadosGeraisCategorias, "saida");
 
     // Atualiza a evolução anual de todas as categorias.
     renderizarEvolucaoAnualGeralCategorias();
@@ -12665,6 +12682,7 @@ document.getElementById(
 
 
 
+
 function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
 
     const resultado = {
@@ -12672,8 +12690,30 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
         totalSaidas: 0,
         saldo: 0,
         quantidadeMovimentacoes: movimentacoesFiltradas.length,
-        categorias: {}
+
+        categorias: {},
+        categoriasEntradas: {},
+        categoriasSaidas: {}
     };
+
+    function adicionarCategoria(destino, nome, valor, mes) {
+
+        if (!destino[nome]) {
+            destino[nome] = {
+                nome: nome,
+                total: 0,
+                ocorrencias: 0,
+                meses: Array(12).fill(0)
+            };
+        }
+
+        destino[nome].total += valor;
+        destino[nome].ocorrencias++;
+
+        if (mes >= 1 && mes <= 12) {
+            destino[nome].meses[mes - 1] += valor;
+        }
+    }
 
     movimentacoesFiltradas.forEach(item => {
 
@@ -12684,7 +12724,6 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
 
         let fluxo = null;
 
-        // RECEITAS
         if (
             tipo === "RECEITAS" ||
             tipo === "RECEITAS NÃO-OPER."
@@ -12692,7 +12731,6 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
             fluxo = "entrada";
         }
 
-        // DESPESAS, SAÍDAS NÃO OPERACIONAIS E CARTÕES
         else if (
             tipo === "DESPESAS" ||
             tipo === "SAÍDAS NÃO-OPER." ||
@@ -12701,7 +12739,6 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
             fluxo = "saida";
         }
 
-        // INVESTIMENTOS
         else if (tipo === "INVESTIMENTOS") {
 
             const subcategoria = classificacao
@@ -12713,46 +12750,46 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
                 : "saida";
         }
 
-        // Calcula entradas e saídas.
         if (fluxo === "entrada") {
             resultado.totalEntradas += valor;
         }
 
-        if (fluxo === "saida") {
+        else if (fluxo === "saida") {
             resultado.totalSaidas += valor;
         }
 
-        // Sem classificação, não entra nos gráficos por categoria.
         if (!classificacao) return;
 
-        const nomeCategoria = classificacao.categoria;
+        const nome = classificacao.categoria;
 
-        if (!resultado.categorias[nomeCategoria]) {
+        const partesData = String(item.data || "").split("-");
+        const mes = Number(partesData[1]);
 
-            resultado.categorias[nomeCategoria] = {
-                nome: nomeCategoria,
-                total: 0,
-                ocorrencias: 0,
-                meses: Array(12).fill(0)
-            };
+        // Agrupamento geral, utilizado pela evolução anual.
+        adicionarCategoria(
+            resultado.categorias,
+            nome,
+            valor,
+            mes
+        );
 
+        // Agrupamentos separados por fluxo financeiro.
+        if (fluxo === "entrada") {
+            adicionarCategoria(
+                resultado.categoriasEntradas,
+                nome,
+                valor,
+                mes
+            );
         }
 
-        const categoria = resultado.categorias[nomeCategoria];
-
-        categoria.total += valor;
-        categoria.ocorrencias++;
-
-        // Acumula o valor no mês correspondente.
-        if (item.data) {
-
-            const partesData = String(item.data).split("-");
-            const mes = Number(partesData[1]);
-
-            if (mes >= 1 && mes <= 12) {
-                categoria.meses[mes - 1] += valor;
-            }
-
+        else if (fluxo === "saida") {
+            adicionarCategoria(
+                resultado.categoriasSaidas,
+                nome,
+                valor,
+                mes
+            );
         }
 
     });
@@ -12762,6 +12799,138 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
 
     return resultado;
 }
+
+
+
+function renderizarPizzaFluxoCategorias(dados, fluxo) {
+
+    const entradas = fluxo === "entrada";
+
+    const idCanvas = entradas
+        ? "graficoPizzaEntradas"
+        : "graficoPizzaSaidas";
+
+    const canvas = document.getElementById(idCanvas);
+
+    if (!canvas) return;
+
+    const container = canvas.parentElement;
+
+    const graficoAnterior = entradas
+        ? graficoPizzaEntradas
+        : graficoPizzaSaidas;
+
+    if (graficoAnterior) {
+        graficoAnterior.destroy();
+    }
+
+    const categorias = Object.values(
+        entradas
+            ? dados.categoriasEntradas
+            : dados.categoriasSaidas
+    )
+        .filter(item => item.total > 0)
+        .sort((a, b) => b.total - a.total);
+
+    let mensagem = container.querySelector(
+        ".mensagem-grafico-vazio"
+    );
+
+    if (mensagem) mensagem.remove();
+
+    if (!categorias.length) {
+
+        canvas.style.display = "none";
+
+        mensagem = document.createElement("div");
+        mensagem.className = "mensagem-grafico-vazio";
+        mensagem.textContent = entradas
+            ? "Nenhuma entrada classificada neste período."
+            : "Nenhuma saída classificada neste período.";
+
+        container.appendChild(mensagem);
+
+        if (entradas) graficoPizzaEntradas = null;
+        else graficoPizzaSaidas = null;
+
+        return;
+    }
+
+    canvas.style.display = "block";
+
+    const novoGrafico = new Chart(
+        canvas.getContext("2d"),
+        {
+            type: "pie",
+
+            data: {
+                labels: categorias.map(item => item.nome),
+
+                datasets: [{
+                    data: categorias.map(item => item.total),
+
+                    backgroundColor: categorias.map(
+                        (_, indice) =>
+                            CORES_ANALISE_CATEGORIAS[
+                                indice % CORES_ANALISE_CATEGORIAS.length
+                            ]
+                    ),
+
+                    borderColor: "#1e293b",
+                    borderWidth: 2
+                }]
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                plugins: {
+                    legend: {
+                        position: "bottom",
+
+                        labels: {
+                            color: "#e2e8f0",
+                            padding: 12,
+                            usePointStyle: true
+                        }
+                    },
+
+                    tooltip: {
+                        callbacks: {
+                            label: function(contexto) {
+
+                                const total = contexto.dataset.data.reduce(
+                                    (soma, valor) => soma + valor,
+                                    0
+                                );
+
+                                const valor = contexto.raw;
+
+                                const percentual = total > 0
+                                    ? (valor / total) * 100
+                                    : 0;
+
+                                return contexto.label + ": " +
+                                    formatarMoedaAnalise(valor) +
+                                    " (" +
+                                    percentual.toFixed(1).replace(".", ",") +
+                                    "%)";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    );
+
+    if (entradas) {
+        graficoPizzaEntradas = novoGrafico;
+    } else {
+        graficoPizzaSaidas = novoGrafico;
+    }
+}
+
 
 
 
@@ -13156,4 +13325,95 @@ function renderizarEvolucaoAnualGeralCategorias() {
         }
     );
 
+}
+
+
+
+function renderizarRankingFluxoCategorias(dados, fluxo) {
+
+    const entradas = fluxo === "entrada";
+
+    const idContainer = entradas
+        ? "rankingEntradas"
+        : "rankingSaidas";
+
+    const container = document.getElementById(idContainer);
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    const categorias = Object.values(
+        entradas
+            ? dados.categoriasEntradas
+            : dados.categoriasSaidas
+    )
+        .filter(item => item.total > 0)
+        .sort((a, b) => b.total - a.total);
+
+    if (!categorias.length) {
+
+        container.textContent = entradas
+            ? "Nenhuma entrada classificada neste período."
+            : "Nenhuma saída classificada neste período.";
+
+        return;
+    }
+
+    const maiorValor = categorias[0].total;
+	
+	const totalFluxo = categorias.reduce(
+		(soma, categoria) => soma + categoria.total,
+		0
+	);
+
+    categorias.forEach((categoria, indice) => {
+
+        const item = document.createElement("div");
+        item.className = "item-ranking-geral";
+
+        const cabecalho = document.createElement("div");
+        cabecalho.className = "ranking-geral-cabecalho";
+
+        const nome = document.createElement("span");
+        nome.textContent = `${indice + 1}. ${categoria.nome}`;
+
+        const valor = document.createElement("strong");
+        valor.textContent = formatarMoedaAnalise(categoria.total);
+
+        cabecalho.append(nome, valor);
+
+        const barraContainer = document.createElement("div");
+        barraContainer.className = "ranking-geral-barra-container";
+
+        const barra = document.createElement("div");
+        barra.className = "ranking-geral-barra";
+
+        barra.style.width =
+            `${(categoria.total / maiorValor) * 100}%`;
+
+        barra.style.backgroundColor =
+            CORES_ANALISE_CATEGORIAS[
+                indice % CORES_ANALISE_CATEGORIAS.length
+            ];
+
+        barraContainer.appendChild(barra);
+
+        const ocorrencias = document.createElement("small");
+
+		const percentual = totalFluxo > 0
+			? (categoria.total / totalFluxo) * 100
+			: 0;
+
+		ocorrencias.textContent =
+			`${categoria.ocorrencias.toLocaleString("pt-BR")} movimentações • ${percentual.toLocaleString("pt-BR", {
+				minimumFractionDigits: 1,
+				maximumFractionDigits: 1
+			})}%`;
+
+        item.append(cabecalho, barraContainer, ocorrencias);
+
+        container.appendChild(item);
+
+    });
 }
