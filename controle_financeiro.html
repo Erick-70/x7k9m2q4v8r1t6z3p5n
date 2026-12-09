@@ -1112,32 +1112,81 @@
             </div>
 
 
-            <!-- INDICADORES -->
+            
+            <!-- INDICADORES GERAIS -->
 
             <div class="indicadores-categorias">
 
                 <div class="card-indicador-categoria">
-                    <span class="indicador-titulo">Total de despesas</span>
-                    <strong id="analiseTotalDespesas">R$ 0,00</strong>
-                    <small>Saídas classificadas</small>
+                    <span class="indicador-titulo">Entradas</span>
+                    <strong id="analiseTotalEntradas">R$ 0,00</strong>
+                    <small>Total recebido no período</small>
                 </div>
 
                 <div class="card-indicador-categoria">
-                    <span class="indicador-titulo">Total de receitas</span>
-                    <strong id="analiseTotalReceitas">R$ 0,00</strong>
-                    <small>Entradas classificadas</small>
+                    <span class="indicador-titulo">Saídas</span>
+                    <strong id="analiseTotalSaidas">R$ 0,00</strong>
+                    <small>Total pago no período</small>
                 </div>
 
                 <div class="card-indicador-categoria">
-                    <span class="indicador-titulo">Investimentos</span>
-                    <strong id="analiseTotalInvestimentos">R$ 0,00</strong>
-                    <small>Movimentações de investimento</small>
+                    <span class="indicador-titulo">Saldo</span>
+                    <strong id="analiseSaldo">R$ 0,00</strong>
+                    <small>Entradas menos saídas</small>
                 </div>
 
                 <div class="card-indicador-categoria">
-                    <span class="indicador-titulo">Classificações pendentes</span>
-                    <strong id="analisePendentes">0</strong>
-                    <small>Descrições sem categoria válida</small>
+                    <span class="indicador-titulo">Movimentações</span>
+                    <strong id="analiseQuantidadeMovimentacoes">0</strong>
+                    <small>Quantidade no período</small>
+                </div>
+
+            </div>
+
+
+            <!-- NOVA DISTRIBUIÇÃO GERAL E RANKING GERAL -->
+
+            <div class="grade-analise-categorias">
+
+                <!-- GRÁFICO DE PIZZA GERAL -->
+
+                <div class="painel-analise">
+
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Distribuição geral por categoria</h3>
+                            <p>
+                                Participação de todas as categorias
+                                no total movimentado.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="grafico-categorias-container">
+                        <canvas id="graficoDistribuicaoGeralCategorias"></canvas>
+                    </div>
+
+                </div>
+
+                <!-- RANKING GERAL -->
+
+                <div class="painel-analise">
+
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Ranking geral de categorias</h3>
+                            <p>
+                                Todas as categorias, da maior
+                                para a menor movimentação.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div
+                        id="rankingGeralCategorias"
+                        class="lista-ranking-categorias"
+                    ></div>
+
                 </div>
 
             </div>
@@ -1291,6 +1340,28 @@
 
                     </table>
 
+                </div>
+
+            </div>
+
+            <!-- NOVA EVOLUÇÃO ANUAL GERAL -->
+
+            <div class="painel-analise painel-evolucao-geral-categorias">
+
+                <div class="titulo-painel-analise">
+                    <div>
+                        <h3>Evolução anual por categoria</h3>
+                        <p>
+                            Compare a movimentação de todas as categorias
+                            ao longo dos 12 meses do ano selecionado.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grafico-evolucao-container">
+                    <div class="area-grafico-evolucao-geral">
+                        <canvas id="graficoEvolucaoGeralCategorias"></canvas>
+                    </div>
                 </div>
 
             </div>
