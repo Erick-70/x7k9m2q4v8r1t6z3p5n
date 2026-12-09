@@ -6544,3 +6544,16 @@ body.modo-pdf * {
     text-align: center;
     padding: 30px;
 }
+
+
+/* Espaçamento entre os dois conjuntos de gráficos */
+
+#analiseCategorias .grade-analise-categorias + .grade-analise-categorias {
+    margin-top: 20px;
+}
+
+/* Diferenciação visual das barras */
+
+#analiseCategorias .ranking-geral-barra {
+    transition: width 0.3s ease;
+}
