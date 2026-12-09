@@ -1144,49 +1144,62 @@
             </div>
 
 
-            <!-- NOVA DISTRIBUIÇÃO GERAL E RANKING GERAL -->
+            <!-- ANÁLISE GERAL DE ENTRADAS -->
 
             <div class="grade-analise-categorias">
 
-                <!-- GRÁFICO DE PIZZA GERAL -->
-
                 <div class="painel-analise">
-
                     <div class="titulo-painel-analise">
                         <div>
-                            <h3>Distribuição geral por categoria</h3>
-                            <p>
-                                Participação de todas as categorias
-                                no total movimentado.
-                            </p>
+                            <h3>Distribuição das entradas</h3>
+                            <p>Participação de cada categoria nas entradas.</p>
                         </div>
                     </div>
 
                     <div class="grafico-categorias-container">
-                        <canvas id="graficoDistribuicaoGeralCategorias"></canvas>
+                        <canvas id="graficoPizzaEntradas"></canvas>
                     </div>
-
                 </div>
 
-                <!-- RANKING GERAL -->
-
                 <div class="painel-analise">
-
                     <div class="titulo-painel-analise">
                         <div>
-                            <h3>Ranking geral de categorias</h3>
-                            <p>
-                                Todas as categorias, da maior
-                                para a menor movimentação.
-                            </p>
+                            <h3>Ranking de entradas</h3>
+                            <p>Categorias com maior valor recebido.</p>
                         </div>
                     </div>
 
-                    <div
-                        id="rankingGeralCategorias"
-                        class="lista-ranking-categorias"
-                    ></div>
+                    <div id="rankingEntradas" class="lista-ranking-categorias"></div>
+                </div>
 
+            </div>
+
+            <!-- ANÁLISE GERAL DE SAÍDAS -->
+
+            <div class="grade-analise-categorias">
+
+                <div class="painel-analise">
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Distribuição das saídas</h3>
+                            <p>Participação de cada categoria nas saídas.</p>
+                        </div>
+                    </div>
+
+                    <div class="grafico-categorias-container">
+                        <canvas id="graficoPizzaSaidas"></canvas>
+                    </div>
+                </div>
+
+                <div class="painel-analise">
+                    <div class="titulo-painel-analise">
+                        <div>
+                            <h3>Ranking de saídas</h3>
+                            <p>Categorias com maior valor gasto.</p>
+                        </div>
+                    </div>
+
+                    <div id="rankingSaidas" class="lista-ranking-categorias"></div>
                 </div>
 
             </div>
@@ -1200,7 +1213,7 @@
 
                     <div class="titulo-painel-analise">
                         <div>
-                            <h3>Distribuição por categoria</h3>
+                            <h3>Distribuição por Tipo</h3>
                             <p>Participação de cada categoria no período.</p>
                         </div>
 
