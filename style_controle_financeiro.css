@@ -6453,3 +6453,94 @@ body.modo-pdf * {
     clear: both;
     margin-top: 20px;
 }
+
+
+
+
+/* =========================================
+   NOVO RANKING GERAL
+========================================= */
+
+#analiseCategorias #rankingGeralCategorias {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    max-height: 420px;
+    overflow-y: auto;
+    padding-right: 8px;
+}
+
+#analiseCategorias .item-ranking-geral {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+
+#analiseCategorias .ranking-geral-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+#analiseCategorias .ranking-geral-cabecalho span {
+    color: #e2e8f0;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#analiseCategorias .ranking-geral-cabecalho strong {
+    color: #f8fafc;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+#analiseCategorias .ranking-geral-barra-container {
+    width: 100%;
+    height: 8px;
+    background: #334155;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+#analiseCategorias .ranking-geral-barra {
+    height: 100%;
+    border-radius: 20px;
+    transition: width 0.3s ease;
+}
+
+#analiseCategorias .item-ranking-geral small {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+/* =========================================
+   NOVA EVOLUÇÃO ANUAL GERAL
+========================================= */
+
+#analiseCategorias .painel-evolucao-geral-categorias {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: auto;
+    margin-top: 20px;
+}
+
+#analiseCategorias .area-grafico-evolucao-geral {
+    position: relative;
+    width: 100%;
+    height: 420px;
+    min-height: 350px;
+}
+
+#analiseCategorias .area-grafico-evolucao-geral canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+#analiseCategorias .mensagem-grafico-vazio {
+    color: #94a3b8;
+    text-align: center;
+    padding: 30px;
+}
