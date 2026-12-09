@@ -11459,6 +11459,9 @@ let graficoDistribuicaoCategorias = null;
 let graficoEvolucaoCategorias = null;
 let graficosEvolucaoSubcategorias = [];
 
+let graficoDistribuicaoGeralCategorias = null;
+let graficoEvolucaoGeralCategorias = null;
+
 let dadosAnaliseCategorias = null;
 
 const CORES_ANALISE_CATEGORIAS = [
@@ -11714,36 +11717,20 @@ function calcularDadosAnaliseCategorias() {
    INDICADORES
 ========================================= */
 
+
 function renderizarIndicadoresAnaliseCategorias(dados) {
 
-    document.getElementById(
-        "analiseTotalDespesas"
-    ).textContent = formatarMoedaAnalise(
-        dados.totalDespesas
-    );
-
-    document.getElementById(
-        "analiseTotalReceitas"
-    ).textContent = formatarMoedaAnalise(
-        dados.totalReceitas
-    );
-
-    document.getElementById(
-        "analiseTotalInvestimentos"
-    ).textContent = formatarMoedaAnalise(
-        dados.totalInvestimentos
-    );
-
-    document.getElementById(
-        "analisePendentes"
-    ).textContent = dados.pendencias.length;
-
-    document.getElementById(
+    const contadorPendencias = document.getElementById(
         "contadorPendenciasCategorias"
-    ).textContent =
-        dados.pendencias.length + " pendentes";
+    );
+
+    if (contadorPendencias) {
+        contadorPendencias.textContent =
+            dados.pendencias.length + " pendentes";
+    }
 
 }
+
 
 
 /* =========================================
@@ -12550,6 +12537,28 @@ function atualizarAnaliseCategorias() {
 
     renderizarEstruturaVisualCategorias();
 
+
+    // =========================================
+    // NOVA ANÁLISE GERAL
+    // =========================================
+
+    // Utiliza os filtros gerais de ano e mês.
+    const dadosGeraisCategorias = calcularDadosGeraisCategorias(
+        obterMovimentacoesFiltradasAnalise()
+    );
+
+    // Atualiza os novos indicadores.
+    renderizarIndicadoresGeraisCategorias(dadosGeraisCategorias);
+
+    // Atualiza o novo gráfico de pizza.
+    renderizarDistribuicaoGeralCategorias(dadosGeraisCategorias);
+
+    // Atualiza o novo ranking geral.
+    renderizarRankingGeralCategorias(dadosGeraisCategorias);
+
+    // Atualiza a evolução anual de todas as categorias.
+    renderizarEvolucaoAnualGeralCategorias();
+
 }
 
 
@@ -12653,3 +12662,498 @@ document.getElementById(
 document.getElementById(
     "atualizarAnaliseCategorias"
 ).addEventListener("click", atualizarAnaliseCategorias);
+
+
+
+function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
+
+    const resultado = {
+        totalEntradas: 0,
+        totalSaidas: 0,
+        saldo: 0,
+        quantidadeMovimentacoes: movimentacoesFiltradas.length,
+        categorias: {}
+    };
+
+    movimentacoesFiltradas.forEach(item => {
+
+        const valor = Math.abs(Number(item.valor) || 0);
+        const tipo = String(item.tipo || "").trim();
+
+        const classificacao = obterClassificacaoAnalise(item);
+
+        let fluxo = null;
+
+        // RECEITAS
+        if (
+            tipo === "RECEITAS" ||
+            tipo === "RECEITAS NÃO-OPER."
+        ) {
+            fluxo = "entrada";
+        }
+
+        // DESPESAS, SAÍDAS NÃO OPERACIONAIS E CARTÕES
+        else if (
+            tipo === "DESPESAS" ||
+            tipo === "SAÍDAS NÃO-OPER." ||
+            tipo === "CARTÕES"
+        ) {
+            fluxo = "saida";
+        }
+
+        // INVESTIMENTOS
+        else if (tipo === "INVESTIMENTOS") {
+
+            const subcategoria = classificacao
+                ? normalizarTextoExcel(classificacao.subcategoria)
+                : "";
+
+            fluxo = subcategoria === "venda"
+                ? "entrada"
+                : "saida";
+        }
+
+        // Calcula entradas e saídas.
+        if (fluxo === "entrada") {
+            resultado.totalEntradas += valor;
+        }
+
+        if (fluxo === "saida") {
+            resultado.totalSaidas += valor;
+        }
+
+        // Sem classificação, não entra nos gráficos por categoria.
+        if (!classificacao) return;
+
+        const nomeCategoria = classificacao.categoria;
+
+        if (!resultado.categorias[nomeCategoria]) {
+
+            resultado.categorias[nomeCategoria] = {
+                nome: nomeCategoria,
+                total: 0,
+                ocorrencias: 0,
+                meses: Array(12).fill(0)
+            };
+
+        }
+
+        const categoria = resultado.categorias[nomeCategoria];
+
+        categoria.total += valor;
+        categoria.ocorrencias++;
+
+        // Acumula o valor no mês correspondente.
+        if (item.data) {
+
+            const partesData = String(item.data).split("-");
+            const mes = Number(partesData[1]);
+
+            if (mes >= 1 && mes <= 12) {
+                categoria.meses[mes - 1] += valor;
+            }
+
+        }
+
+    });
+
+    resultado.saldo =
+        resultado.totalEntradas - resultado.totalSaidas;
+
+    return resultado;
+}
+
+
+
+function renderizarIndicadoresGeraisCategorias(dados) {
+
+    document.getElementById("analiseTotalEntradas").textContent =
+        formatarMoedaAnalise(dados.totalEntradas);
+
+    document.getElementById("analiseTotalSaidas").textContent =
+        formatarMoedaAnalise(dados.totalSaidas);
+
+    document.getElementById("analiseSaldo").textContent =
+        formatarMoedaAnalise(dados.saldo);
+
+    document.getElementById("analiseQuantidadeMovimentacoes").textContent =
+        dados.quantidadeMovimentacoes.toLocaleString("pt-BR");
+
+    const saldo = document.getElementById("analiseSaldo");
+
+    saldo.style.color = dados.saldo >= 0
+        ? "#4ade80"
+        : "#f87171";
+}
+
+
+
+function renderizarDistribuicaoGeralCategorias(dados) {
+
+    const canvas = document.getElementById(
+        "graficoDistribuicaoGeralCategorias"
+    );
+
+    if (!canvas) return;
+
+    const container = canvas.parentElement;
+
+    if (!container) return;
+
+    if (graficoDistribuicaoGeralCategorias) {
+        graficoDistribuicaoGeralCategorias.destroy();
+        graficoDistribuicaoGeralCategorias = null;
+    }
+
+    const mensagemAnterior = container.querySelector(
+        ".mensagem-grafico-vazio"
+    );
+
+    if (mensagemAnterior) mensagemAnterior.remove();
+
+    const categorias = Object.values(dados.categorias)
+        .filter(item => item.total > 0)
+        .sort((a, b) => b.total - a.total);
+
+    if (!categorias.length) {
+
+        canvas.style.display = "none";
+
+        const mensagem = document.createElement("div");
+        mensagem.className = "mensagem-grafico-vazio";
+        mensagem.textContent =
+            "Não existem categorias com movimentações neste período.";
+
+        container.appendChild(mensagem);
+
+        return;
+    }
+
+    canvas.style.display = "block";
+
+    graficoDistribuicaoGeralCategorias = new Chart(
+        canvas.getContext("2d"),
+        {
+            type: "pie",
+
+            data: {
+                labels: categorias.map(item => item.nome),
+
+                datasets: [{
+                    data: categorias.map(item => item.total),
+
+                    backgroundColor: categorias.map(
+                        (_, indice) =>
+                            CORES_ANALISE_CATEGORIAS[
+                                indice % CORES_ANALISE_CATEGORIAS.length
+                            ]
+                    ),
+
+                    borderColor: "#1e293b",
+                    borderWidth: 2
+                }]
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                plugins: {
+
+                    legend: {
+                        position: "bottom",
+
+                        labels: {
+                            color: "#e2e8f0",
+                            padding: 12,
+                            usePointStyle: true
+                        }
+                    },
+
+                    tooltip: {
+                        callbacks: {
+
+                            label: function(contexto) {
+
+                                const total = contexto.dataset.data.reduce(
+                                    (soma, valor) => soma + valor,
+                                    0
+                                );
+
+                                const valor = contexto.raw;
+
+                                const percentual = total > 0
+                                    ? (valor / total) * 100
+                                    : 0;
+
+                                return contexto.label + ": " +
+                                    formatarMoedaAnalise(valor) +
+                                    " (" +
+                                    percentual.toFixed(1).replace(".", ",") +
+                                    "%)";
+                            }
+
+                        }
+                    }
+
+                }
+
+            }
+        }
+    );
+
+}
+
+
+
+function renderizarRankingGeralCategorias(dados) {
+
+    const container = document.getElementById(
+        "rankingGeralCategorias"
+    );
+
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    const categorias = Object.values(dados.categorias)
+        .filter(item => item.total > 0)
+        .sort((a, b) => b.total - a.total);
+
+    if (!categorias.length) {
+
+        container.textContent =
+            "Nenhuma categoria encontrada neste período.";
+
+        return;
+    }
+
+    const maiorValor = categorias[0].total;
+
+    categorias.forEach((categoria, indice) => {
+
+        const item = document.createElement("div");
+        item.className = "item-ranking-geral";
+
+        const cabecalho = document.createElement("div");
+        cabecalho.className = "ranking-geral-cabecalho";
+
+        const nome = document.createElement("span");
+        nome.textContent = `${indice + 1}. ${categoria.nome}`;
+
+        const valor = document.createElement("strong");
+        valor.textContent = formatarMoedaAnalise(categoria.total);
+
+        cabecalho.append(nome, valor);
+
+        const barraContainer = document.createElement("div");
+        barraContainer.className = "ranking-geral-barra-container";
+
+        const barra = document.createElement("div");
+        barra.className = "ranking-geral-barra";
+
+        barra.style.width =
+            `${(categoria.total / maiorValor) * 100}%`;
+
+        barra.style.backgroundColor =
+            CORES_ANALISE_CATEGORIAS[
+                indice % CORES_ANALISE_CATEGORIAS.length
+            ];
+
+        barraContainer.appendChild(barra);
+
+        const ocorrencias = document.createElement("small");
+
+        ocorrencias.textContent =
+            `${categoria.ocorrencias.toLocaleString("pt-BR")} movimentações`;
+
+        item.append(cabecalho, barraContainer, ocorrencias);
+
+        container.appendChild(item);
+
+    });
+
+}
+
+
+
+function renderizarEvolucaoAnualGeralCategorias() {
+
+    const canvas = document.getElementById(
+        "graficoEvolucaoGeralCategorias"
+    );
+
+    if (!canvas) return;
+
+    const container = canvas.parentElement;
+
+    if (!container) return;
+
+    if (graficoEvolucaoGeralCategorias) {
+        graficoEvolucaoGeralCategorias.destroy();
+        graficoEvolucaoGeralCategorias = null;
+    }
+
+    const mensagemAnterior = container.querySelector(
+        ".mensagem-grafico-vazio"
+    );
+
+    if (mensagemAnterior) mensagemAnterior.remove();
+
+    const anoSelecionado = document.getElementById(
+        "filtroAnoCategorias"
+    ).value;
+
+    const ano = anoSelecionado !== "todos"
+        ? anoSelecionado
+        : String(new Date().getFullYear());
+
+    // Filtra somente pelo ano, ignorando o filtro de mês.
+    const movimentacoesAno = movimentacoes.filter(item => {
+
+        if (!item.data) return false;
+
+        const partesData = String(item.data).split("-");
+
+        return partesData.length >= 3 &&
+            partesData[0] === ano;
+
+    });
+
+    const dados = calcularDadosGeraisCategorias(movimentacoesAno);
+
+    const categorias = Object.values(dados.categorias)
+        .filter(item => item.total > 0)
+        .sort((a, b) => b.total - a.total);
+
+    if (!categorias.length) {
+
+        canvas.style.display = "none";
+
+        const mensagem = document.createElement("div");
+        mensagem.className = "mensagem-grafico-vazio";
+        mensagem.textContent =
+            `Não existem movimentações classificadas em ${ano}.`;
+
+        container.appendChild(mensagem);
+
+        return;
+    }
+
+    canvas.style.display = "block";
+
+    const meses = [
+        "Janeiro", "Fevereiro", "Março", "Abril",
+        "Maio", "Junho", "Julho", "Agosto",
+        "Setembro", "Outubro", "Novembro", "Dezembro"
+    ];
+
+    const datasets = categorias.map((categoria, indice) => {
+
+        const cor = CORES_ANALISE_CATEGORIAS[
+            indice % CORES_ANALISE_CATEGORIAS.length
+        ];
+
+        return {
+            label: categoria.nome,
+            data: categoria.meses,
+
+            borderColor: cor,
+            backgroundColor: cor,
+            pointBackgroundColor: cor,
+
+            borderWidth: 2,
+            pointRadius: 3,
+            pointHoverRadius: 6,
+
+            tension: 0.3,
+            fill: false
+        };
+
+    });
+
+    graficoEvolucaoGeralCategorias = new Chart(
+        canvas.getContext("2d"),
+        {
+            type: "line",
+
+            data: {
+                labels: meses,
+                datasets: datasets
+            },
+
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+
+                interaction: {
+                    intersect: false,
+                    mode: "index"
+                },
+
+                plugins: {
+
+                    legend: {
+                        position: "bottom",
+
+                        labels: {
+                            color: "#e2e8f0",
+                            padding: 15,
+                            usePointStyle: true
+                        }
+                    },
+
+                    tooltip: {
+                        callbacks: {
+
+                            label: function(contexto) {
+                                return contexto.dataset.label + ": " +
+                                    formatarMoedaAnalise(contexto.parsed.y);
+                            }
+
+                        }
+                    }
+
+                },
+
+                scales: {
+
+                    x: {
+                        ticks: {
+                            color: "#cbd5e1"
+                        },
+
+                        grid: {
+                            color: "rgba(148, 163, 184, 0.12)"
+                        }
+                    },
+
+                    y: {
+                        beginAtZero: true,
+
+                        ticks: {
+                            color: "#cbd5e1",
+
+                            callback: function(valor) {
+                                return Number(valor).toLocaleString(
+                                    "pt-BR",
+                                    {
+                                        notation: "compact",
+                                        maximumFractionDigits: 1
+                                    }
+                                );
+                            }
+                        },
+
+                        grid: {
+                            color: "rgba(148, 163, 184, 0.12)"
+                        }
+                    }
+
+                }
+
+            }
+        }
+    );
+
+}
