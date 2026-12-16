@@ -12802,19 +12802,36 @@ function calcularDadosGeraisCategorias(movimentacoesFiltradas) {
 
 
 
+
 function renderizarPizzaFluxoCategorias(dados, fluxo) {
 
     const entradas = fluxo === "entrada";
+
+    const fluxoKey = entradas ? "entrada" : "saida";
 
     const idCanvas = entradas
         ? "graficoPizzaEntradas"
         : "graficoPizzaSaidas";
 
+    const idBotao = entradas
+        ? "btnApresentarEntradas"
+        : "btnApresentarSaidas";
+
     const canvas = document.getElementById(idCanvas);
+
+    const botao = document.getElementById(idBotao);
 
     if (!canvas) return;
 
     const container = canvas.parentElement;
+
+    // Cancela apresentação anterior, caso exista.
+    cancelarApresentacaoPizzaCategorias(fluxoKey);
+
+    if (botao) {
+        botao.onclick = null;
+        botao.disabled = false;
+    }
 
     const graficoAnterior = entradas
         ? graficoPizzaEntradas
@@ -12824,6 +12841,8 @@ function renderizarPizzaFluxoCategorias(dados, fluxo) {
         graficoAnterior.destroy();
     }
 
+    // Mantém a ordenação original:
+    // maior categoria primeiro e menor por último.
     const categorias = Object.values(
         entradas
             ? dados.categoriasEntradas
@@ -12842,8 +12861,14 @@ function renderizarPizzaFluxoCategorias(dados, fluxo) {
 
         canvas.style.display = "none";
 
+        if (botao) {
+            botao.disabled = true;
+        }
+
         mensagem = document.createElement("div");
+
         mensagem.className = "mensagem-grafico-vazio";
+
         mensagem.textContent = entradas
             ? "Nenhuma entrada classificada neste período."
             : "Nenhuma saída classificada neste período.";
@@ -12884,6 +12909,12 @@ function renderizarPizzaFluxoCategorias(dados, fluxo) {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+
+                // Animação suave das fatias.
+                animation: {
+                    duration: 900,
+                    easing: "easeOutQuart"
+                },
 
                 plugins: {
                     legend: {
@@ -12929,9 +12960,149 @@ function renderizarPizzaFluxoCategorias(dados, fluxo) {
     } else {
         graficoPizzaSaidas = novoGrafico;
     }
+
+    // Configura o botão de apresentação.
+    if (botao) {
+
+        botao.onclick = function() {
+
+            iniciarApresentacaoPizzaCategorias(
+                fluxoKey,
+                novoGrafico,
+                botao
+            );
+
+        };
+
+    }
+
 }
 
 
+// =========================================
+// APRESENTAÇÃO PROGRESSIVA DOS GRÁFICOS
+// =========================================
+
+const apresentacoesPizzaCategorias = {
+    entrada: null,
+    saida: null
+};
+
+
+// Cancela uma apresentação em andamento.
+function cancelarApresentacaoPizzaCategorias(fluxo) {
+
+    const estado = apresentacoesPizzaCategorias[fluxo];
+
+    if (!estado) return;
+
+    if (estado.timer) {
+        clearTimeout(estado.timer);
+    }
+
+    if (estado.botao) {
+        estado.botao.textContent = "▶ Apresentar";
+    }
+
+    apresentacoesPizzaCategorias[fluxo] = null;
+}
+
+
+// Inicia ou reinicia a apresentação.
+function iniciarApresentacaoPizzaCategorias(
+    fluxo,
+    grafico,
+    botao
+) {
+
+    // Cancela qualquer apresentação anterior.
+    cancelarApresentacaoPizzaCategorias(fluxo);
+
+    const quantidade = grafico.data.datasets[0].data.length;
+
+    if (!quantidade) return;
+
+    // Cria o estado da apresentação.
+    const estado = {
+        timer: null,
+        botao: botao
+    };
+
+    apresentacoesPizzaCategorias[fluxo] = estado;
+
+    botao.textContent = "⏳ Apresentando...";
+
+    // Oculta todas as fatias.
+    for (let i = 0; i < quantidade; i++) {
+
+        if (grafico.getDataVisibility(i)) {
+            grafico.toggleDataVisibility(i);
+        }
+
+    }
+
+    // Atualiza imediatamente para mostrar o gráfico vazio.
+    grafico.update("none");
+
+    // Começa pela última posição,
+    // que representa a menor categoria.
+    let indice = quantidade - 1;
+
+
+    function revelarProximaCategoria() {
+
+        // Verifica se a apresentação ainda é válida.
+        if (
+            apresentacoesPizzaCategorias[fluxo] !== estado
+        ) {
+            return;
+        }
+
+        // Todas as categorias já foram apresentadas.
+        if (indice < 0) {
+
+            estado.timer = null;
+
+            botao.textContent = "↻ Repetir apresentação";
+
+            return;
+        }
+
+        // Revela a categoria atual.
+        grafico.toggleDataVisibility(indice);
+
+        // Anima o crescimento da fatia.
+        grafico.update();
+
+        // Próxima categoria.
+        indice--;
+
+        // Aguarda 1,5 segundo para continuar.
+        if (indice >= 0) {
+
+            estado.timer = setTimeout(
+                revelarProximaCategoria,
+                1000
+            );
+
+        } else {
+
+            estado.timer = null;
+
+            botao.textContent = "↻ Repetir apresentação";
+
+        }
+
+    }
+
+
+    // Primeira categoria aparece após 1,5 segundo.
+    estado.timer = setTimeout(
+        revelarProximaCategoria,
+        1500
+    );
+
+}
 
 
 function renderizarIndicadoresGeraisCategorias(dados) {
