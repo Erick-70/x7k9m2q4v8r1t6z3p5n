@@ -6557,3 +6557,28 @@ body.modo-pdf * {
 #analiseCategorias .ranking-geral-barra {
     transition: width 0.3s ease;
 }
+
+
+.btn-apresentar-pizza {
+    background: #334155;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    border-radius: 7px;
+    padding: 8px 13px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s, transform 0.2s;
+}
+
+.btn-apresentar-pizza:hover {
+    background: #475569;
+    transform: translateY(-1px);
+}
+
+.btn-apresentar-pizza:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+}
